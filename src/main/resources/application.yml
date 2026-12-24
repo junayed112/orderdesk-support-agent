@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: orderdesk
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    # Host port 5433 = the compose database (docker-compose.yml), not a locally installed PostgreSQL.
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/orderdesk}
+    username: ${DB_USER:orderdesk}
+    # No default: the password comes only from the DB_PASSWORD environment variable.
+    password: ${DB_PASSWORD}
+    hikari:
+      # Fail fast when the database is gone, so /health answers within 3 s (F01).
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 2
+        socketTimeout: 30
+  autoconfigure:
+    # No generated in-memory user: /admin/** is protected by ADMIN_TOKEN only.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: ""
+
+orderdesk:
+  payments:
+    base-url: ${PAYMENTS_URL:http://localhost:9000}
+  health:
+    probe-timeout: 2s
+  admin:
+    # Empty means every /admin call gets 401 (fail closed).
+    token: ${ADMIN_TOKEN:}

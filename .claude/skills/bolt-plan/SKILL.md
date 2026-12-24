@@ -61,4 +61,6 @@ Present a short summary to the user: the features, the main decisions, and the o
 
 When the user accepts (in this session or a later `/bolt-plan`), write their answers into the plan, set `status: accepted` in `plan.md` and `step: plan-accepted` in `aidlc/state.md`.
 
+Then copy each open question with its proposal and the user's answer into `aidlc/qa/<feature id>/qa.md` (for example `aidlc/qa/F05/qa.md`), filed under the feature the question is about. A question that covers several features goes in each of their files. Create the folder and file if missing (title `# F<id> <feature title>: questions and answers` and the line `Local notes (git-ignored). The binding copy of each answer is in the unit's plan.md.`). Append a section `## <unit id> plan (<date>)` and never rewrite earlier sections. If an answer changes later, append the new answer with its date. `aidlc/qa/` is git-ignored: `plan.md` stays the binding record.
+
 Do not write code or tests. Stop. Tell them to run `/bolt-test` once the plan is accepted.

@@ -1,0 +1,53 @@
+# One command starts everything (U1 / F01):  docker compose up -d --build
+# Development:  docker compose up -d db payments   then   ./mvnw spring-boot:run
+# Needs DB_PASSWORD (and ADMIN_TOKEN for /admin) in the environment or in .env (see .env.example).
+# Ports are published on 127.0.0.1 only.
+name: orderdesk
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: orderdesk
+      POSTGRES_USER: ${DB_USER:-orderdesk}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD (copy .env.example to .env and choose a password)}
+    ports:
+      # Host port 5433 by default, so a PostgreSQL installed on the machine (5432) never clashes.
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d orderdesk"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  payments:
+    # The client's payment mock, run unchanged from data/ (mounted read-only).
+    image: python:3.12-slim
+    command: ["python", "/srv/mock_payments.py"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./data/mock_payments.py:/srv/mock_payments.py:ro
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      payments:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/orderdesk
+      DB_USER: ${DB_USER:-orderdesk}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD (copy .env.example to .env and choose a password)}
+      PAYMENTS_URL: http://payments:9000
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:

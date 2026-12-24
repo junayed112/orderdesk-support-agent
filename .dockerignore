@@ -1,0 +1,11 @@
+target/
+.git/
+.env
+.env.*
+data/
+docs/
+aidlc/
+reports/
+.claude/
+.githooks/
+*.log

@@ -30,3 +30,6 @@ reports/raw/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Local per-feature Q&A notes (answers are also recorded in aidlc/bolts/<unit>/plan.md)
+aidlc/qa/

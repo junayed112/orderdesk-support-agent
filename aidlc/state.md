@@ -6,9 +6,9 @@ Chat history is not memory. A command reads only this file, `aidlc/feature.md`, 
 
 - current: none
 - step: none
-- next: U1
+- next: U2
 - finished:
-  - none
+  - U1
 
 `current` is the unit being built. `step` is the last command completed for it (`plan-draft`, `plan-accepted`, `tests`, `build`). `next` is the first unit that is not finished. `finished` lists completed ids, one per line, in order. Replace `none` under `finished` with the first id when U1 finishes.
 
