@@ -1,0 +1,9 @@
+# gitleaks config: default rules, plus an allowlist for the client's data pack.
+# data/pr/refund.py contains a deliberately fake key ("sk_live_REPLACE_ME_EXAMPLE")
+# as part of the code-review exercise; data/ is invented data (see data/README.md).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Client data pack (invented data, read-only)"
+paths = ['''^data/''']

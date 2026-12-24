@@ -1,0 +1,31 @@
+# Repository guard: runs on every push and pull request, whatever tool made the change.
+# - data/ (the client's data pack) must be byte-for-byte unchanged
+# - no secrets in the history
+# The build, test and evaluation gate is added in unit U8 (F23) as ci.yml.
+name: guard
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  data-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify data/ is unchanged
+        run: sh scripts/verify-data.sh
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

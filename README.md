@@ -11,7 +11,10 @@ Work in progress. It is built one unit at a time with an AI-DLC workflow in Clau
 | `aidlc/feature.md` | Inception output: units U1–U8, feature specs F01–F24, architecture |
 | `aidlc/state.md` | Which unit is in progress and which is next |
 | `aidlc/bolts/<unit>/` | Per-unit artefacts: `plan.md`, `tests.md`, `build.md`, `log.md` |
-| `CLAUDE.md` | Project rules and safety invariants (loaded by Claude Code) |
+| `CLAUDE.md` | Project rules, permissions and safety invariants (loaded by Claude Code every session) |
+| `.githooks/` | `pre-commit` (no `data/` changes, no secrets) and `pre-push` (a person must confirm). Activate: `git config core.hooksPath .githooks` |
+| `scripts/verify-data.sh` | Checks `data/` against `scripts/data-checksums.sha256` |
+| `.github/workflows/guard.yml` | CI on every push: `data/` checksums + gitleaks secret scan |
 | `.claude/skills/` | `/bolt-plan`, `/bolt-test`, `/bolt-implement`, `/bolt-finish`, `/add-endpoint`, `/write-deliverable` |
 | `.claude/settings.json`, `.claude/hooks/` | Permission rules and a command guard (no `git push`, no secrets, `data/` read-only) |
 | `.mcp.json` | GitHub MCP server (needs the `GITHUB_PAT` environment variable) |

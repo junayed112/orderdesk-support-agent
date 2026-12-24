@@ -1,0 +1,56 @@
+#!/bin/sh
+# Pre-commit guard, for every person and every AI agent (any tool):
+#   1. no staged change under data/, and data/ on disk matches its checksums
+#   2. no secret files (.env, keys, Terraform state/vars)
+#   3. no secrets in the added lines (gitleaks if installed, else built-in patterns)
+#
+# Activate once per clone:  git config core.hooksPath .githooks
+# Skipping it with --no-verify is forbidden for agents (CLAUDE.md); CI re-runs
+# the data and secret checks on every push (.github/workflows/guard.yml).
+
+fail=0
+err() { echo "pre-commit: $*" >&2; fail=1; }
+
+# --- 1. data/ is read-only
+staged_data=$(git diff --cached --name-only -- data/)
+if [ -n "$staged_data" ]; then
+  err "staged changes under data/ (the client's data pack is read-only):"
+  printf '  %s\n' $staged_data >&2
+fi
+if ! sh scripts/verify-data.sh >/dev/null 2>&1; then
+  err "data/ on disk differs from scripts/data-checksums.sha256. Run: sh scripts/verify-data.sh"
+fi
+
+# --- 2. secret files by name
+secret_files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E \
+  '(^|/)\.env($|\.)|\.pem$|\.key$|\.p12$|\.pfx$|(^|/)id_(rsa|ed25519|ecdsa)$|credentials\.json$|terraform\.tfvars$|\.tfstate(\.backup)?$' \
+  | grep -vE '(^|/)\.env\.example$' || true)
+if [ -n "$secret_files" ]; then
+  err "secret files must not be committed:"
+  printf '  %s\n' $secret_files >&2
+fi
+
+# --- 3. secrets in content
+if command -v gitleaks >/dev/null 2>&1; then
+  if ! gitleaks git --pre-commit --staged --redact --no-banner >/dev/null 2>&1 \
+     && ! gitleaks protect --staged --redact >/dev/null 2>&1; then
+    err "gitleaks found a secret in the staged changes. Run: gitleaks git --pre-commit --staged -v"
+  fi
+else
+  # Built-in patterns: real-looking keys in added lines (outside data/).
+  # Placeholders such as REPLACE_ME, changeme, example, <...> or ${VAR} are allowed.
+  hits=$(git diff --cached -U0 --no-color -- . ':(exclude)data/' \
+    | grep -E '^\+[^+]' \
+    | grep -E 'sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(api[_-]?key|secret|password|passwd|token)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{16,}["'"'"']' \
+    | grep -viE 'REPLACE_ME|changeme|example|dummy|placeholder|<[^>]+>|\$\{[A-Z_]+\}|xxxx' || true)
+  if [ -n "$hits" ]; then
+    err "possible secret in the staged changes (install gitleaks for a better scan):"
+    printf '%s\n' "$hits" | cut -c1-120 | sed 's/^/  /' >&2
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "pre-commit: commit refused. Fix the above; do not use --no-verify." >&2
+  exit 1
+fi
+exit 0

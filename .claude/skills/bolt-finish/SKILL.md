@@ -17,6 +17,7 @@ Run `./mvnw test` once more. If anything fails, stop and tell them to run `/bolt
 Ask the user whether `/code-review` was run on this unit's changes and what was done with the findings. If it was not run, recommend it and stop unless they choose to skip it.
 
 Write `aidlc/bolts/<current>/log.md` with `status: done` and:
+- the feature status table from `build.md`, updated with the counts from the test run you just did (one row per feature: test classes, tests passing, runtime verified). If any feature is not fully passing, stop and tell them to run `/bolt-implement` instead of finishing.
 - the unit id, its features, and its "Done when"
 - the accepted decisions (including answers to the plan's open questions)
 - the domain words to keep: tables, classes, enums, endpoints, config keys

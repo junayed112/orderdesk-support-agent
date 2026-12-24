@@ -29,6 +29,14 @@ Verify the real runtime output:
 - Call the real endpoints (`curl` or `Invoke-RestMethod`) or open the page, with the inputs from the plan, including at least one failure case and the matching `data/events.jsonl` lines.
 - Capture the HTTP status and response JSON, the relevant database rows (`docker compose exec db psql ...`) and the audit rows, and show them to the user.
 
-Write `aidlc/bolts/<current>/build.md` with `status: done`: files changed (table), migrations added, the test command and summary output, the verified runtime output, and every place an AI suggestion was wrong and how it was corrected. Set `step: build` in `aidlc/state.md`.
+Write `aidlc/bolts/<current>/build.md` with `status: done`. Start it with a **feature status table**, one row per feature in the unit, filled from the actual test run and runtime check (never from expectation):
+
+| Feature | Test classes | Tests passing | Runtime verified | Notes |
+|---|---|---|---|---|
+| F05 Title | `F05XxxTest`, `F05XxxIT` | 6/6 | yes: `POST /webhook` → 200 | |
+
+A feature counts as done only when every one of its tests passes and its runtime check was run. If any row is not done, say so at the top of the file and to the user.
+
+Then: files changed (table), migrations added, the test command and summary output, the verified runtime output, and every place an AI suggestion was wrong and how it was corrected. Set `step: build` in `aidlc/state.md`.
 
 Do not start the next unit. Stop. Tell them to run `/code-review` on the changes, then `/bolt-finish`.
