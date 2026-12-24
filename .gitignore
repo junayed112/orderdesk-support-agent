@@ -1,0 +1,32 @@
+# Build
+target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Secrets (commit only .env.example)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Terraform
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.backup
+terraform.tfvars
+
+# Generated reports are committed on purpose; ignore raw run output
+reports/raw/
+*.log
+!data/incident/worker.log
+
+# Claude Code personal settings
+.claude/settings.local.json

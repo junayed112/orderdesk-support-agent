@@ -1,0 +1,8 @@
+# Keep LF everywhere (scripts run in Linux containers and CI)
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Client data pack: store and check out byte-for-byte, never convert
+data/** -text
