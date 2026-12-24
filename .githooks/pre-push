@@ -1,10 +1,10 @@
 #!/bin/sh
 # Pre-push guard: a push needs a person at a real terminal.
 #
-# AI coding agents run commands without an interactive terminal, so they
-# cannot answer this prompt and the push is refused, whichever tool they are.
-# A person running `git push` in a terminal types the confirmation and the
-# push goes ahead.
+# 1. A shell started by a known AI coding agent is refused outright. Agents
+#    started from a terminal can often still open /dev/tty, so the terminal
+#    test alone does not prove a person is there.
+# 2. Otherwise a terminal is required, and the person types "push" to confirm.
 #
 # Activate once per clone:  git config core.hooksPath .githooks
 #
@@ -14,6 +14,17 @@
 
 remote_name="$1"
 remote_url="$2"
+
+# Refuse inside a known AI agent's shell (Claude Code sets CLAUDECODE; others
+# set their own markers). The guard hook blocks unsetting these variables.
+for marker in CLAUDECODE CLAUDE_CODE_ENTRYPOINT CURSOR_AGENT GEMINI_CLI CODEX_SANDBOX AIDER_CHAT; do
+  eval "value=\${$marker:-}"
+  if [ -n "$value" ]; then
+    echo "pre-push: refused. This shell belongs to an AI agent ($marker is set)." >&2
+    echo "pre-push: AI agents must not push (see CLAUDE.md). Ask the user to run 'git push'." >&2
+    exit 1
+  fi
+done
 
 # Refuse when there is no terminal to ask (agents, CI, background shells).
 if ! { true </dev/tty; } 2>/dev/null; then

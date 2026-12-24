@@ -17,8 +17,9 @@ if [ -n "$staged_data" ]; then
   err "staged changes under data/ (the client's data pack is read-only):"
   printf '  %s\n' $staged_data >&2
 fi
-if ! sh scripts/verify-data.sh >/dev/null 2>&1; then
-  err "data/ on disk differs from scripts/data-checksums.sha256. Run: sh scripts/verify-data.sh"
+if ! data_check=$(sh scripts/verify-data.sh 2>&1); then
+  err "the data/ check failed (scripts/verify-data.sh):"
+  printf '%s\n' "$data_check" | sed 's/^/  /' >&2
 fi
 
 # --- 2. secret files by name

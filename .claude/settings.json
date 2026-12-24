@@ -38,6 +38,7 @@
       "Bash(git branch -D:*)",
       "Bash(git config core.hooksPath:*)",
       "Bash(git commit --no-verify:*)",
+      "Bash(git commit -n:*)",
       "Bash(gh pr merge:*)",
       "Bash(gh release:*)",
       "Bash(rm -rf:*)",
