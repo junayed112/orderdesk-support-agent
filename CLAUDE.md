@@ -31,6 +31,11 @@ First safe version of an AI support agent for a retail group with three brands (
 - One bolt = one unit: `/bolt-plan [Ux]` → (user accepts) → `/bolt-test` → `/bolt-implement` → `/code-review` → `/bolt-finish`. The steps are skills in `.claude/skills/` and only run when the user types them.
 - Part B documents, postmortem, client message and AI-usage note: `/write-deliverable <name>`, output in `docs/`.
 - Work only on the current unit. Do not start the next one. The files are the memory, not the chat.
+- Small fixes outside a unit (typos, docs wording, comments, formatting, a broken command or config value, a failing build that blocks you) may be made directly, without a bolt, when the user asks. Limits:
+  - No new behaviour, endpoint, table, migration or dependency. Those need a bolt.
+  - Never touches refunds, approvals, tenant filtering, the model prompt or audit (the safety invariants). Those always go through a bolt.
+  - Run `./mvnw test` afterwards; all tests must still pass.
+  - If a unit is in progress, note the fix in that unit's `build.md`.
 
 ## Commands
 - Start dependencies: `docker compose up -d` (PostgreSQL + `data/mock_payments.py` on port 9000)
