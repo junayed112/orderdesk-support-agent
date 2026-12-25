@@ -38,3 +38,13 @@ orderdesk:
   admin:
     # Empty means every /admin call gets 401 (fail closed).
     token: ${ADMIN_TOKEN:}
+  orders:
+    # The client's export, read-only. Imported at startup when the orders table is empty.
+    csv-path: ${ORDERS_CSV:data/orders.csv}
+    import-on-startup: ${ORDERS_IMPORT_ON_STARTUP:true}
+    report-path: reports/cleaning-report.md
+  policies:
+    # Seed versions are read from <seed-dir>/<tenant>.md for tenants that have no version yet.
+    seed-dir: ${POLICIES_DIR:data/policies}
+  # Business time zone for policy dates.
+  time-zone: Asia/Dhaka

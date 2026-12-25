@@ -1,5 +1,6 @@
 package com.orderdesk.core.tenant;
 
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,11 @@ public class TenantDirectory {
             .param("id", id)
             .query(Boolean.class)
             .single();
+  }
+
+  /** All tenant ids. */
+  public Set<String> ids() {
+    return Set.copyOf(jdbc.sql("select id from tenant").query(String.class).list());
   }
 
   public int count() {

@@ -35,6 +35,10 @@ services:
 
   app:
     build: .
+    # The app writes reports/cleaning-report.md into the bind-mounted ./reports, so it must run as
+    # a user who can write there. On Linux set APP_UID/APP_GID to your own ids (id -u / id -g).
+    # Docker Desktop (Windows, macOS) maps permissions, so the default works there.
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     depends_on:
       db:
         condition: service_healthy
@@ -46,6 +50,13 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD (copy .env.example to .env and choose a password)}
       PAYMENTS_URL: http://payments:9000
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      ORDERS_CSV: /app/data/orders.csv
+      POLICIES_DIR: /app/data/policies
+    volumes:
+      # The client's data pack, read-only: the import and the policy seeder only read it.
+      - ./data:/app/data:ro
+      # The cleaning report is written here (reports/cleaning-report.md).
+      - ./reports:/app/reports
     ports:
       - "127.0.0.1:8080:8080"
 

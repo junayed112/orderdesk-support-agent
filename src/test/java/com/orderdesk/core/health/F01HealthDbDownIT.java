@@ -45,6 +45,8 @@ class F01HealthDbDownIT {
     registry.add("spring.datasource.password", OWN_POSTGRES::getPassword);
     String closed = Ports.closedPortUrl();
     registry.add("orderdesk.payments.base-url", () -> closed);
+    // U2: no order import into this throwaway database (and no report file in the repo).
+    registry.add("orderdesk.orders.import-on-startup", () -> "false");
   }
 
   @Test

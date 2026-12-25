@@ -1,0 +1,161 @@
+# Order import cleaning report
+
+- Import: `f315725c-e4b4-4fc0-9e3b-9db426e7b5dc`
+- Source: `/app/data/orders.csv` (sha256 `c837693c7eb55627c6b276bdef9ec067dae492e3d49731292a332a7b933b672d`)
+- Started: 2026-12-24T20:59:19.320725Z
+- Status: SUCCEEDED
+
+| Rows | Imported | Clean | Fixed | Undecided | Rejected | Duplicates dropped |
+|---:|---:|---:|---:|---:|---:|---:|
+| 185 | 182 | 39 | 117 | 26 | 2 | 1 |
+
+FIXED: reformatted without changing meaning. UNDECIDED: imported, but no automatic action is taken on the order until a person checks it. REJECTED: not imported.
+
+## Issues (146)
+
+- line 3 ORD-1001 aurora FIXED phone 01716252221 -> +8801716252221; date 07/12/2026 -> 2026-12-07 (assumed dd/MM)
+- line 4 ORD-1002 aurora FIXED phone 01739-673100 -> +8801739673100; date 07/12/2026 -> 2026-12-07 (assumed dd/MM)
+- line 6 ORD-1004 aurora FIXED phone 8801788590039 -> +8801788590039
+- line 7 ORD-1005 aurora REJECTED total_bdt -13600 is not positive
+- line 8 ORD-1006 aurora FIXED phone 8801716480894 -> +8801716480894
+- line 9 ORD-1007 aurora FIXED phone 01718302983 -> +8801718302983
+- line 10 ORD-1008 aurora FIXED phone 01722-175294 -> +8801722175294
+- line 12 ORD-1010 aurora UNDECIDED status is blank
+- line 13 ORD-1011 aurora FIXED phone 01717-784483 -> +8801717784483
+- line 14 ORD-1012 aurora UNDECIDED phone 8801716252221 -> +8801716252221; date 05/12/2026 -> 2026-12-05 (assumed dd/MM); status is blank
+- line 17 ORD-1015 aurora FIXED phone 8801785893910 -> +8801785893910; date 05/12/2026 -> 2026-12-05 (assumed dd/MM)
+- line 18 ORD-1016 aurora FIXED phone 01797-366946 -> +8801797366946
+- line 19 ORD-1017 aurora FIXED phone 01781-924865 -> +8801781924865
+- line 22 ORD-1020 aurora FIXED phone 01715-032582 -> +8801715032582
+- line 23 ORD-1021 aurora FIXED phone 01787457446 -> +8801787457446
+- line 25 ORD-1023 aurora UNDECIDED phone 01717784483 -> +8801717784483; date 09/12/2026 -> 2026-12-09 (assumed dd/MM); status is blank
+- line 26 ORD-1024 aurora FIXED phone 8801730246633 -> +8801730246633
+- line 27 ORD-1025 aurora FIXED phone 8801717784483 -> +8801717784483
+- line 29 ORD-1027 aurora FIXED phone 8801788590039 -> +8801788590039
+- line 30 ORD-1028 aurora FIXED phone 8801738816302 -> +8801738816302; date 09/12/2026 -> 2026-12-09 (assumed dd/MM)
+- line 32 ORD-1030 aurora FIXED phone 01766255890 -> +8801766255890; date 07/12/2026 -> 2026-12-07 (assumed dd/MM)
+- line 34 ORD-1032 aurora UNDECIDED phone 01739-962626 -> +8801739962626; status is blank
+- line 36 ORD-1034 aurora UNDECIDED phone 01748-870700 -> +8801748870700; status is blank
+- line 37 ORD-1035 aurora FIXED phone 01730246633 -> +8801730246633
+- line 39 ORD-1037 aurora FIXED phone 8801768202938 -> +8801768202938; date 07/12/2026 -> 2026-12-07 (assumed dd/MM)
+- line 40 ORD-1038 aurora FIXED phone 01717-933677 -> +8801717933677
+- line 43 ORD-1041 aurora FIXED phone 01716252221 -> +8801716252221
+- line 44 ORD-1042 aurora FIXED phone 01781924865 -> +8801781924865
+- line 45 ORD-1043 aurora FIXED phone 01788248519 -> +8801788248519
+- line 47 ORD-1045 aurora UNDECIDED status is blank
+- line 48 ORD-1046 aurora UNDECIDED status is blank
+- line 49 ORD-1047 aurora FIXED phone 01768-202938 -> +8801768202938
+- line 50 ORD-1048 aurora UNDECIDED phone 8801788220482 -> +8801788220482; status is blank
+- line 51 ORD-1049 aurora FIXED phone 01781-924865 -> +8801781924865
+- line 52 ORD-1050 aurora FIXED phone 01794-212661 -> +8801794212661
+- line 53 ORD-1051 aurora FIXED phone 01785893910 -> +8801785893910; date 12/12/2026 -> 2026-12-12 (assumed dd/MM)
+- line 54 ORD-1052 aurora FIXED phone 8801726616417 -> +8801726616417
+- line 55 ORD-1053 aurora FIXED phone 01721535642 -> +8801721535642
+- line 56 ORD-1054 aurora FIXED phone 01759-081935 -> +8801759081935
+- line 57 ORD-1055 aurora FIXED phone 01784-714297 -> +8801784714297
+- line 58 ORD-1056 aurora UNDECIDED phone 01778-106871 -> +8801778106871; status is blank
+- line 59 ORD-1057 aurora FIXED date 03/12/2026 -> 2026-12-03 (assumed dd/MM)
+- line 60 ORD-1058 aurora FIXED phone 01716-252221 -> +8801716252221
+- line 61 ORD-1059 aurora FIXED phone 01768202938 -> +8801768202938
+- line 63 ORD-1001 bytekart FIXED phone 8801730246633 -> +8801730246633; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 64 ORD-1002 bytekart FIXED phone 01763-241552 -> +8801763241552
+- line 65 ORD-1003 bytekart FIXED phone 01739-673100 -> +8801739673100
+- line 67 ORD-1005 bytekart FIXED phone 01766-126116 -> +8801766126116
+- line 69 ORD-1007 bytekart FIXED phone 01719-375836 -> +8801719375836
+- line 70 ORD-1008 bytekart FIXED phone 01768202938 -> +8801768202938
+- line 71 ORD-1009 bytekart FIXED phone 01726616417 -> +8801726616417
+- line 72 ORD-1010 bytekart REJECTED order_date 31/11/2026 cannot be parsed
+- line 73 ORD-1011 bytekart FIXED phone 01739962626 -> +8801739962626
+- line 76 ORD-1014 bytekart UNDECIDED phone 01763-241552 -> +8801763241552; status is blank
+- line 77 ORD-1015 bytekart UNDECIDED phone 01763241552 -> +8801763241552; status is blank
+- line 79 ORD-1017 bytekart FIXED phone 01797366946 -> +8801797366946
+- line 80 ORD-1018 bytekart FIXED phone 01753-464097 -> +8801753464097; date 08/12/2026 -> 2026-12-08 (assumed dd/MM)
+- line 81 ORD-1019 bytekart FIXED phone 01716655764 -> +8801716655764
+- line 82 ORD-1020 bytekart UNDECIDED status is blank
+- line 83 ORD-1021 bytekart UNDECIDED phone 01726616417 -> +8801726616417; status is blank
+- line 84 ORD-1022 bytekart FIXED phone 01738816302 -> +8801738816302
+- line 87 ORD-1025 bytekart FIXED phone 01718-302983 -> +8801718302983
+- line 88 ORD-1026 bytekart FIXED phone 8801730246633 -> +8801730246633
+- line 90 ORD-1028 bytekart FIXED phone 8801766126116 -> +8801766126116
+- line 92 ORD-1030 bytekart FIXED phone 01788-590039 -> +8801788590039
+- line 93 ORD-1031 bytekart FIXED phone 8801726616417 -> +8801726616417; date 05/12/2026 -> 2026-12-05 (assumed dd/MM)
+- line 94 ORD-1032 bytekart UNDECIDED phone 01739962626 -> +8801739962626; date 11/12/2026 -> 2026-12-11 (assumed dd/MM); status is blank
+- line 95 ORD-1033 bytekart FIXED phone 01716-480894 -> +8801716480894; date 10/12/2026 -> 2026-12-10 (assumed dd/MM)
+- line 96 ORD-1034 bytekart UNDECIDED phone 01719375836 -> +8801719375836; date 12/12/2026 -> 2026-12-12 (assumed dd/MM); status is blank
+- line 97 ORD-1035 bytekart FIXED phone 8801768202938 -> +8801768202938
+- line 98 ORD-1036 bytekart UNDECIDED phone 01794212661 -> +8801794212661; date 07/12/2026 -> 2026-12-07 (assumed dd/MM); status is blank
+- line 99 ORD-1037 bytekart FIXED phone 01719722233 -> +8801719722233
+- line 100 ORD-1038 bytekart FIXED phone 01742-301241 -> +8801742301241
+- line 101 ORD-1039 bytekart FIXED phone 8801766978001 -> +8801766978001; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 102 ORD-1040 bytekart FIXED phone 8801768202938 -> +8801768202938; date 09/12/2026 -> 2026-12-09 (assumed dd/MM)
+- line 103 ORD-1041 bytekart FIXED phone 01717784483 -> +8801717784483
+- line 104 ORD-1042 bytekart FIXED phone 01766-978001 -> +8801766978001
+- line 105 ORD-1043 bytekart FIXED phone 8801778106871 -> +8801778106871
+- line 106 ORD-1044 bytekart FIXED date 08/12/2026 -> 2026-12-08 (assumed dd/MM)
+- line 108 ORD-1046 bytekart FIXED phone 8801784714297 -> +8801784714297; date 02/12/2026 -> 2026-12-02 (assumed dd/MM)
+- line 109 ORD-1047 bytekart UNDECIDED phone 01715032582 -> +8801715032582; status is blank
+- line 110 ORD-1048 bytekart FIXED phone 8801794212661 -> +8801794212661
+- line 111 ORD-1049 bytekart UNDECIDED phone 01787-457446 -> +8801787457446; status is blank
+- line 112 ORD-1050 bytekart FIXED phone 01768202938 -> +8801768202938
+- line 113 ORD-1051 bytekart FIXED phone 01718302983 -> +8801718302983
+- line 114 ORD-1052 bytekart FIXED phone 8801762992312 -> +8801762992312
+- line 115 ORD-1053 bytekart FIXED phone 01722633920 -> +8801722633920
+- line 117 ORD-1055 bytekart FIXED phone 8801719375836 -> +8801719375836
+- line 118 ORD-1056 bytekart FIXED phone 01768202938 -> +8801768202938
+- line 119 ORD-1057 bytekart FIXED phone 01738-816302 -> +8801738816302
+- line 120 ORD-1058 bytekart FIXED phone 8801794212661 -> +8801794212661; date 03/12/2026 -> 2026-12-03 (assumed dd/MM)
+- line 121 ORD-1059 bytekart FIXED phone 01785-893910 -> +8801785893910
+- line 123 ORD-1001 greenleaf FIXED phone 01742301241 -> +8801742301241
+- line 124 ORD-1002 greenleaf FIXED phone 01794641177 -> +8801794641177
+- line 126 ORD-1004 greenleaf FIXED phone 8801788248519 -> +8801788248519
+- line 127 ORD-1005 greenleaf FIXED phone 01778-106871 -> +8801778106871; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 129 ORD-1007 greenleaf FIXED phone 01794641177 -> +8801794641177
+- line 130 ORD-1008 greenleaf UNDECIDED phone 01794212661 -> +8801794212661; date 12/12/2026 -> 2026-12-12 (assumed dd/MM); status is blank
+- line 131 ORD-1009 greenleaf FIXED date 07/12/2026 -> 2026-12-07 (assumed dd/MM)
+- line 133 ORD-1011 greenleaf FIXED phone 01716480894 -> +8801716480894
+- line 134 ORD-1012 greenleaf FIXED phone 8801785893910 -> +8801785893910
+- line 135 ORD-1013 greenleaf FIXED phone 8801783960310 -> +8801783960310
+- line 137 ORD-1015 greenleaf UNDECIDED phone 01766-126116 -> +8801766126116; status is blank
+- line 138 ORD-1016 greenleaf UNDECIDED status is blank
+- line 139 ORD-1017 greenleaf FIXED phone 01748870700 -> +8801748870700; date 11/12/2026 -> 2026-12-11 (assumed dd/MM)
+- line 140 ORD-1018 greenleaf FIXED phone 01716480894 -> +8801716480894
+- line 141 ORD-1019 greenleaf FIXED phone 01781924865 -> +8801781924865
+- line 142 ORD-1020 greenleaf FIXED phone 01788-590039 -> +8801788590039
+- line 143 ORD-1021 greenleaf FIXED phone 01768202938 -> +8801768202938
+- line 144 ORD-1022 greenleaf FIXED phone 8801766126116 -> +8801766126116
+- line 145 ORD-1023 greenleaf FIXED phone 8801788220482 -> +8801788220482
+- line 146 ORD-1024 greenleaf FIXED date 03/12/2026 -> 2026-12-03 (assumed dd/MM)
+- line 147 ORD-1025 greenleaf FIXED phone 01753-464097 -> +8801753464097
+- line 148 ORD-1026 greenleaf FIXED phone 01722633920 -> +8801722633920; date 02/12/2026 -> 2026-12-02 (assumed dd/MM)
+- line 150 ORD-1028 greenleaf FIXED phone 8801748870700 -> +8801748870700
+- line 151 ORD-1029 greenleaf FIXED phone 8801715032582 -> +8801715032582
+- line 152 ORD-1030 greenleaf UNDECIDED phone 01783-960310 -> +8801783960310; status is blank
+- line 153 ORD-1031 greenleaf FIXED phone 01715032582 -> +8801715032582
+- line 154 ORD-1032 greenleaf FIXED date 03/12/2026 -> 2026-12-03 (assumed dd/MM)
+- line 155 ORD-1033 greenleaf FIXED phone 01719-375836 -> +8801719375836; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 156 ORD-1034 greenleaf FIXED phone 8801784714297 -> +8801784714297
+- line 157 ORD-1035 greenleaf FIXED phone 01739-962626 -> +8801739962626
+- line 158 ORD-1036 greenleaf FIXED phone 01719-722233 -> +8801719722233; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 161 ORD-1039 greenleaf FIXED phone 01716480894 -> +8801716480894
+- line 162 ORD-1040 greenleaf UNDECIDED phone 01762-992312 -> +8801762992312; status is blank
+- line 164 ORD-1042 greenleaf UNDECIDED phone 01738-816302 -> +8801738816302; status is blank
+- line 165 ORD-1043 greenleaf FIXED phone 01717-784483 -> +8801717784483; date 02/12/2026 -> 2026-12-02 (assumed dd/MM)
+- line 166 ORD-1044 greenleaf UNDECIDED phone 01738816302 -> +8801738816302; status is blank
+- line 167 ORD-1045 greenleaf FIXED phone 01748-870700 -> +8801748870700
+- line 168 ORD-1046 greenleaf FIXED phone 01768-202938 -> +8801768202938
+- line 169 ORD-1047 greenleaf FIXED phone 01778106871 -> +8801778106871
+- line 170 ORD-1048 greenleaf FIXED phone 01766-255890 -> +8801766255890
+- line 171 ORD-1049 greenleaf FIXED phone 01717-933677 -> +8801717933677
+- line 172 ORD-1050 greenleaf FIXED phone 01762992312 -> +8801762992312
+- line 173 ORD-1051 greenleaf FIXED phone 01719722233 -> +8801719722233
+- line 174 ORD-1052 greenleaf UNDECIDED phone 01716480894 -> +8801716480894; status is blank
+- line 175 ORD-1053 greenleaf FIXED phone 01721535642 -> +8801721535642
+- line 176 ORD-1054 greenleaf FIXED phone 01719-375836 -> +8801719375836; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 178 ORD-1056 greenleaf FIXED phone 8801717784483 -> +8801717784483
+- line 179 ORD-1057 greenleaf FIXED phone 01716655764 -> +8801716655764; date 06/12/2026 -> 2026-12-06 (assumed dd/MM)
+- line 180 ORD-1058 greenleaf FIXED phone 8801781924865 -> +8801781924865
+- line 181 ORD-1059 greenleaf FIXED date 12/12/2026 -> 2026-12-12 (assumed dd/MM)
+- line 182 ORD-1010 aurora FIXED exact duplicate of line 12, dropped
+- line 183 ORD-2001 aurora FIXED phone 01711000001 -> +8801711000001
+- line 185 ORD-2001 bytekart FIXED phone 8801711000003 -> +8801711000003
+- line 186 ORD-2003 greenleaf FIXED phone 01711-000001 -> +8801711000001

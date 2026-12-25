@@ -18,9 +18,15 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "orderdesk.admin.token=" + Containers.ADMIN_TOKEN)
+    properties = {
+      "orderdesk.admin.token=" + Containers.ADMIN_TOKEN,
+      // Keep the generated cleaning report out of the repository's reports/ folder.
+      "orderdesk.orders.report-path=" + IntegrationTest.REPORT_PATH
+    })
 @Import(FixedClockConfig.class)
 public abstract class IntegrationTest {
+
+  public static final String REPORT_PATH = "target/test-reports/cleaning-report.md";
 
   @Autowired protected TestRestTemplate http;
 

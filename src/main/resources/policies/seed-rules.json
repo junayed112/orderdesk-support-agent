@@ -1,0 +1,44 @@
+{
+  "aurora": [
+    {
+      "effectiveFrom": "2026-03-01",
+      "textBefore": "## Notice",
+      "rules": {
+        "returnWindowDays": 7,
+        "damagedRefund": { "allowed": true, "photoRequired": true }
+      }
+    },
+    {
+      "effectiveFrom": "2026-11-15",
+      "rules": {
+        "returnWindowDays": 10,
+        "saleItemReturnWindowDays": 3,
+        "saleItems": [ { "item": "Jamdani saree", "from": "2026-12-01", "to": "2026-12-31" } ],
+        "damagedRefund": { "allowed": true, "photoRequired": true }
+      }
+    }
+  ],
+  "bytekart": [
+    {
+      "effectiveFrom": "2026-10-10",
+      "rules": {
+        "cancelAllowedStatuses": ["PLACED", "PACKED"],
+        "cancelRequiresCod": false,
+        "addressChangeAllowedStatuses": ["PLACED", "PACKED"],
+        "returnWindowDays": 7,
+        "mayStateWarrantyDuration": false
+      }
+    }
+  ],
+  "greenleaf": [
+    {
+      "effectiveFrom": "2026-09-01",
+      "rules": {
+        "cancelAllowedStatuses": ["PLACED", "PACKED", "SHIPPED"],
+        "cancelRequiresCod": true,
+        "damagedRefund": { "allowed": true, "reportWithinHours": 24 },
+        "foodReturnsAllowed": false
+      }
+    }
+  ]
+}

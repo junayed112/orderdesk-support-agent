@@ -9,7 +9,7 @@ RUN ./mvnw -B -q -DskipTests package
 
 # Run stage: JRE only, non-root user.
 FROM eclipse-temurin:21-jre
-RUN useradd --system --uid 10001 orderdesk
+RUN groupadd --system --gid 10001 orderdesk && useradd --system --uid 10001 --gid 10001 orderdesk
 WORKDIR /app
 COPY --from=build /src/target/orderdesk-*.jar /app/orderdesk.jar
 USER orderdesk
