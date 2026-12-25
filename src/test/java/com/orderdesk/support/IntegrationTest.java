@@ -20,6 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "orderdesk.admin.token=" + Containers.ADMIN_TOKEN,
+      "orderdesk.webhook.secret=" + Containers.WEBHOOK_SECRET,
       // Keep the generated cleaning report out of the repository's reports/ folder.
       "orderdesk.orders.report-path=" + IntegrationTest.REPORT_PATH
     })
@@ -35,6 +36,11 @@ public abstract class IntegrationTest {
     registry.add("spring.datasource.url", Containers.POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.username", Containers.POSTGRES::getUsername);
     registry.add("spring.datasource.password", Containers.POSTGRES::getPassword);
+  }
+
+  /** POSTs a raw JSON body to /webhook with the test secret. */
+  protected ResponseEntity<String> postWebhook(String body) {
+    return Webhook.post(http, body);
   }
 
   protected ResponseEntity<String> getAsAdmin(String path) {

@@ -48,3 +48,11 @@ orderdesk:
     seed-dir: ${POLICIES_DIR:data/policies}
   # Business time zone for policy dates.
   time-zone: Asia/Dhaka
+  webhook:
+    # Shared secret the channel sends in X-Webhook-Secret. Empty or a placeholder: every call is 401.
+    secret: ${WEBHOOK_SECRET:}
+    # A redelivery waits this long for a copy that is still running, then gets 202 PROCESSING.
+    duplicate-wait: 10s
+    # A copy still PROCESSING after this long is treated as crashed; a redelivery takes it over.
+    processing-lease: 30s
+    max-text-length: 4000

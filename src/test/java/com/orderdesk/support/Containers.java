@@ -9,6 +9,7 @@ import org.testcontainers.utility.MountableFile;
 public final class Containers {
 
   public static final String ADMIN_TOKEN = "test-admin-token";
+  public static final String WEBHOOK_SECRET = "test-webhook-secret";
 
   /** Shared PostgreSQL 16, started once per test JVM. */
   public static final PostgreSQLContainer<?> POSTGRES = newPostgres();

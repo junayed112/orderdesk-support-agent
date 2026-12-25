@@ -50,6 +50,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD (copy .env.example to .env and choose a password)}
       PAYMENTS_URL: http://payments:9000
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
       ORDERS_CSV: /app/data/orders.csv
       POLICIES_DIR: /app/data/policies
     volumes:
