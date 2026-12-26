@@ -1,0 +1,8 @@
+# Test-only overrides (classpath:/config/ wins over classpath:/application.yml).
+# U6: the payment outbox worker and the recovery sweeps do not run on their own in tests. A test
+# that needs them turns them on (support/RealPaymentsTest) or calls runOnce() / sweep() directly.
+orderdesk:
+  outbox:
+    enabled: false
+  recovery:
+    enabled: false

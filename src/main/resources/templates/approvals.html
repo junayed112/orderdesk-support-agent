@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>OrderDesk refund approvals</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #1d1d1f; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #ddd; padding: .5rem; text-align: left; vertical-align: top; }
+    .msg { background: #eef6ee; padding: .5rem 1rem; margin-bottom: 1rem; }
+    .conv { font-size: .9em; color: #444; margin: 0; padding-left: 1rem; }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+<h1>Refunds waiting for a decision</h1>
+<p>Signed in as <strong th:text="${approver}">approver</strong>.</p>
+<p class="msg" th:if="${message}" th:text="${message}">message</p>
+<p th:if="${#lists.isEmpty(items)}">Nothing is waiting.</p>
+<table th:unless="${#lists.isEmpty(items)}">
+  <thead>
+  <tr><th>Refund</th><th>Order</th><th>Amount (BDT)</th><th>Reason / evidence</th><th>Policy</th><th>Conversation</th><th>Decision</th></tr>
+  </thead>
+  <tbody>
+  <tr th:each="item : ${items}">
+    <td><code th:text="${item.refundId}">id</code><br><span th:text="${item.tenant}">tenant</span></td>
+    <td><span th:text="${item.orderId}">ORD</span><br><span th:text="${item.item}">item</span></td>
+    <td th:text="${item.amountBdt}">0</td>
+    <td><span th:text="${item.reason}">reason</span><br><span th:text="${item.evidence}">evidence</span>
+      <br><small th:if="${item.forcedReason}" th:text="${'needs a person: ' + item.forcedReason}">forced</small></td>
+    <td th:text="${item.policyVersion}">policy</td>
+    <td><ul class="conv"><li th:each="m : ${item.conversation}" th:text="${m.seq + ': ' + m.text}">text</li></ul></td>
+    <td>
+      <form method="post" th:action="@{/approvals/{id}/decision(id=${item.refundId})}">
+        <input type="text" name="reason" placeholder="Reason (required to reject)" maxlength="500">
+        <button type="submit" name="decision" value="APPROVE">Approve</button>
+        <button type="submit" name="decision" value="REJECT">Reject</button>
+      </form>
+    </td>
+  </tr>
+  </tbody>
+</table>
+</body>
+</html>

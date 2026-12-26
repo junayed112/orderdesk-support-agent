@@ -9,5 +9,7 @@ public enum HandoverReason {
   LATE_MESSAGE,
   MODEL_DOWN,
   /** Not opened in U5: a failed reply check already sends a safe template (U5 Q3, U7). */
-  GUARD_FAILED
+  GUARD_FAILED,
+  /** U6: the payment provider refused or kept failing a refund; a person finishes it. */
+  PAYMENT_FAILED
 }

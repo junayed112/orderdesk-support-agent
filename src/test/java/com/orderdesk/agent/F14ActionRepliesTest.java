@@ -29,6 +29,11 @@ class F14ActionRepliesTest {
       case ADDRESS_REFUSED -> List.of(new Fact("addressRefused", Map.of("status", "SHIPPED"), List.of()));
       case HANDOVER_OPENED, HANDOVER_ALREADY_OPEN ->
           List.of(new Fact("handover", Map.of("reason", "CUSTOMER_ASKED"), List.of()));
+      // U6 refund replies
+      case REFUND_PENDING -> List.of(new Fact("refund", Map.of("reason", "PHOTO_MISSING"), List.of()));
+      case REFUND_REFUSED -> List.of(new Fact("refundRefused", Map.of("reason", "FOOD"), List.of()));
+      case REFUND_NOT_DELIVERED -> List.of(new Fact("refundNotDelivered", Map.of("status", "SHIPPED"), List.of()));
+      case REFUND_STATUS -> List.of(new Fact("refund", Map.of("status", "PENDING_APPROVAL"), List.of()));
       default -> List.of();
     };
   }

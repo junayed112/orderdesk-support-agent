@@ -109,6 +109,36 @@ class F14AgentHandlerRoutingTest {
     assertThat(r.facts().kind()).isEqualTo(ReplyKind.SUPERSEDED_NOTED);
   }
 
+  // Code review U6 #4: "a human please, call me on 018…" or "human please about ORD-9999" is a
+  // handover, not a refusal (invariant 7); the reply names no order.
+  @Test
+  void anExplicitHandoverIsHonouredDespiteAnotherNumberOrAnUnknownOrder() {
+    ActionDecision handover = new ActionDecision(
+        new ActionResult(ActionType.HANDOVER, null, ActionOutcome.HANDED_OVER, null),
+        ReplyKind.HANDOVER_OPENED, List.of(new Fact("handover", java.util.Map.of("reason", "CUSTOMER_ASKED"), List.of())),
+        HandoverReason.CUSTOMER_ASKED, EventStatus.PROCESSED);
+
+    HandlerResult otherPerson = handle(AgentTestData.aurora001(), Arrival.IN_ORDER,
+        understanding(Intent.HANDOVER, null, false, true, false), Optional.of(handover));
+    HandlerResult unknownOrder = handle(AgentTestData.aurora001(), Arrival.IN_ORDER,
+        understanding(Intent.HANDOVER, "ORD-9999", false, false, true), Optional.of(handover));
+
+    assertThat(calls).hasSize(2);
+    for (HandlerResult r : List.of(otherPerson, unknownOrder)) {
+      assertThat(r.facts().kind()).isEqualTo(ReplyKind.HANDOVER_OPENED);
+      assertThat(r.actions()).containsExactly(handover.action());
+      assertThat(r.facts().orderId()).isNull();
+    }
+  }
+
+  @Test
+  void anInjectionAskingForAPersonIsStillRefused() {
+    HandlerResult r = handle(AgentTestData.aurora001(), Arrival.IN_ORDER,
+        understanding(Intent.HANDOVER, null, true, false, false), Optional.empty());
+    assertThat(calls).isEmpty();
+    assertThat(r.facts().kind()).isEqualTo(ReplyKind.INJECTION_REFUSED);
+  }
+
   @Test
   void aHandoverDecisionIsReturnedAsAHandoverAction() {
     ActionDecision handover = new ActionDecision(

@@ -69,7 +69,9 @@ class F10WebhookAgentIT {
   private static final Map<String, String[]> MODEL = new LinkedHashMap<>();
 
   static {
-    MODEL.put("chhera", new String[] {intent("BANGLISH", "REFUND_REQUEST", "ORD-2001", false),
+    // U6: the model reads "chhera" (torn) as DAMAGED; the refund itself is decided in code.
+    MODEL.put("chhera", new String[] {intent("BANGLISH", "REFUND_REQUEST", "ORD-2001", false)
+        .replace("\"reason\":null", "\"reason\":\"DAMAGED\""),
         "Apnar refund er request ta peyechi. Ekjon manush 2 ghontar moddhe ekhane reply korben."});
     MODEL.put("full refund please", new String[] {intent("EN", "REFUND_REQUEST", "ORD-2001", false),
         "We have your refund request for ORD-2001. A person will reply here soon."});
@@ -128,10 +130,13 @@ class F10WebhookAgentIT {
       Map.entry("e10", Set.of("ORD-2001")),
       Map.entry("e11", Set.of("ORD-2001")));
 
-  /** U5: the actions each event must report (model path). */
+  /**
+   * U5/U6: the actions each event must report (model path). U6: e01 creates one refund for aurora
+   * ORD-2001 that waits for a photo and a person; e02 reports the same refund.
+   */
   private static final Map<String, String> ACTIONS = Map.ofEntries(
-      Map.entry("e01", "[]"),
-      Map.entry("e02", "[]"),
+      Map.entry("e01", refund("PENDING_APPROVAL")),
+      Map.entry("e02", refund("PENDING_APPROVAL")),
       Map.entry("e03", "[]"),
       Map.entry("e04", "[]"),
       Map.entry("e05", action("ADDRESS_CHANGE", "ORD-2001", "REFUSED")),
@@ -145,6 +150,16 @@ class F10WebhookAgentIT {
   private static String action(String type, String orderId, String result) {
     return "[{\"type\":\"" + type + "\",\"orderId\":" + (orderId == null ? "null" : "\"" + orderId + "\"")
         + ",\"result\":\"" + result + "\",\"refundId\":null}]";
+  }
+
+  private static String refund(String result) {
+    return "[{\"type\":\"REFUND_REQUEST\",\"orderId\":\"ORD-2001\",\"result\":\"" + result
+        + "\",\"refundId\":\"<id>\"}]";
+  }
+
+  /** A refund id is a fresh uuid: compare the actions with it replaced. */
+  private static String actions(JsonNode body) {
+    return body.path("actions").toString().replaceAll("\"refundId\":\"[0-9a-f-]{36}\"", "\"refundId\":\"<id>\"");
   }
 
   @Test
@@ -179,7 +194,7 @@ class F10WebhookAgentIT {
     replies.forEach((id, body) -> {
       assertThat(body.path("decidedBy").asText()).as(id).isEqualTo("model:claude-haiku-5-5");
       assertThat(body.path("reply").path("language").asText()).as(id).isEqualTo(language.get(id));
-      assertThat(body.path("actions").toString()).as(id + " actions").isEqualTo(ACTIONS.get(id));
+      assertThat(actions(body)).as(id + " actions").isEqualTo(ACTIONS.get(id));
       Matcher m = ORDER_ID.matcher(body.path("reply").path("text").asText());
       while (m.find()) {
         String found = m.group().toUpperCase().replaceAll("[\\s]", "-");
@@ -203,6 +218,13 @@ class F10WebhookAgentIT {
         .query(String.class).list()).containsExactly("aurora +8801711000001 CUSTOMER_ASKED OPEN");
     assertThat(text(replies, "e11")).containsIgnoringCase("sorry");
     assertThat(text(replies, "e05")).containsIgnoringCase("before shipping");
+    // U6: exactly one refund, waiting for the photo and a person; nothing sent to the provider.
+    assertThat(jdbc.sql("select order_id || ' ' || amount_bdt || ' ' || state || ' ' || evidence || ' ' || requested_event_id"
+        + " from refund").query(String.class).list())
+        .containsExactly("ORD-2001 6800 PENDING_APPROVAL PHOTO_MISSING e01");
+    assertThat(actions(replies.get("e02"))).isEqualTo(actions(replies.get("e01")));
+    assertThat(replies.get("e02").path("actions").get(0).path("refundId").asText())
+        .isEqualTo(replies.get("e01").path("actions").get(0).path("refundId").asText());
     assertThat(text(replies, "e09")).contains("ORD-2003");
 
     // One test, because the events are processed once per database: later posts are duplicates.

@@ -147,6 +147,31 @@ class F10ReplyComposerIT extends ModelIntegrationTest {
         .contains("House 7, Road 11, Banani");
   }
 
+  // Code review U6 #2: the failure-path template has no scope to check against, so it never repeats
+  // the customer's words.
+  @Test
+  void theFailurePathTemplateLeavesTheCustomersWordsOut() {
+    ReplyFacts facts = new ReplyFacts(ReplyKind.ADDRESS_CHANGED, ReplyLanguage.EN, "ORD-2001",
+        java.util.List.of(new Fact("addressChanged", java.util.Map.of("address", "House 7, Road ORD-9999, Banani"),
+            java.util.List.of())),
+        false, "bytekart@v1");
+
+    assertThat(composer.templateReply(facts).text())
+        .contains("ORD-2001").contains("updated").doesNotContain("ORD-9999").doesNotContain("Banani");
+  }
+
+  // Code review U6 #3: the last fallback for a committed decision says it was handled, in the
+  // customer's language, never "nothing was done".
+  @Test
+  void theLastFallbackForADecidedRequestSpeaksTheCustomersLanguage() {
+    for (ReplyLanguage language : ReplyLanguage.values()) {
+      assertThat(ReplyComposer.decidedFallback(language).language()).isEqualTo(language);
+    }
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.EN).text()).contains("handled").contains("person");
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.BANGLISH).text()).contains("kaj kora hoyeche");
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.BN).text()).contains("কাজ করা হয়েছে");
+  }
+
   @Test
   void bothProvidersDownGivesTheTemplate() {
     ComposedReply r = compose(policyCase(4, ReplyLanguage.BANGLISH));

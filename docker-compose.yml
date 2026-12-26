@@ -55,6 +55,8 @@ services:
       SECONDARY_API_KEY: ${SECONDARY_API_KEY:-}
       SECONDARY_BASE_URL: ${SECONDARY_BASE_URL:-}
       SECONDARY_MODEL: ${SECONDARY_MODEL:-}
+      # U6: refund approvers with BCrypt hashes only (scripts/bcrypt-hash); empty = nobody can approve.
+      APPROVERS_JSON: ${APPROVERS_JSON:-[]}
       ORDERS_CSV: /app/data/orders.csv
       POLICIES_DIR: /app/data/policies
     volumes:

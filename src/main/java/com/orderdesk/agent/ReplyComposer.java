@@ -2,6 +2,7 @@ package com.orderdesk.agent;
 
 import com.orderdesk.inbox.InboundEvent;
 import com.orderdesk.inbox.Reply;
+import com.orderdesk.inbox.ReplyLanguage;
 import com.orderdesk.llm.LlmBudget;
 import com.orderdesk.llm.LlmGateway;
 import com.orderdesk.llm.LlmPurpose;
@@ -84,10 +85,30 @@ public class ReplyComposer {
 
   /**
    * The fixed template for already decided facts, with no model call. Used when composing failed
-   * after the decision was committed, so the customer still hears what was done.
+   * after the decision was committed, so the customer still hears what was done. There is no scope
+   * here to check the customer's own words against, so they are left out (code review U6 #2).
    */
   public Reply templateReply(ReplyFacts facts) {
-    return new Reply(facts.language(), templates.render(facts));
+    ReplyFacts safe = carriesCustomerText(facts)
+        ? new ReplyFacts(facts.kind(), facts.language(), facts.orderId(), List.of(),
+            facts.mayStateWarrantyDuration(), facts.policyLabel())
+        : facts;
+    return new Reply(facts.language(), templates.render(safe));
+  }
+
+  /**
+   * Last resort when even the template failed for a committed decision: fixed text in the
+   * customer's language that says the request was handled, never that nothing happened (code
+   * review U6 #3). No templates, no parameters, so it cannot fail.
+   */
+  public static Reply decidedFallback(ReplyLanguage language) {
+    ReplyLanguage lang = language == null ? ReplyLanguage.EN : language;
+    String text = switch (lang) {
+      case BN -> "আপনার অনুরোধটি নিয়ে কাজ করা হয়েছে। একজন মানুষ এখানে বিস্তারিত নিশ্চিত করবেন।";
+      case BANGLISH -> "Apnar request ta niye kaj kora hoyeche. Ekjon manush ekhane details confirm korben.";
+      default -> "Your request has been handled. A person will confirm the details here.";
+    };
+    return new Reply(lang, text);
   }
 
   private static String user(InboundEvent event, CustomerScope scope, ReplyFacts facts, String template) {

@@ -60,12 +60,13 @@ class F10WebhookFallbackIT {
   private final ObjectMapper json = new ObjectMapper();
 
   /**
-   * U5 with no model: the rules decide, so no order changes (Q2). e01 opens a MODEL_DOWN handover;
-   * e02 and e11 add notes to it. e05 opens one for bytekart; e04 is then superseded by it.
+   * U5 with no model: the rules decide, so no order changes (Q2). U6 (Q1): e01 creates a refund that
+   * waits for a person (forced MODEL_DOWN); e02 reports it. e11 opens the aurora handover
+   * (CUSTOMER_ASKED). e05 opens one for bytekart; e04 is then superseded by it.
    */
   private static final Map<String, String> ACTIONS = Map.ofEntries(
-      Map.entry("e01", action("REFUND_REQUEST", "ORD-2001", "HANDED_OVER")),
-      Map.entry("e02", action("REFUND_REQUEST", "ORD-2001", "HANDED_OVER")),
+      Map.entry("e01", "[{\"type\":\"REFUND_REQUEST\",\"orderId\":\"ORD-2001\",\"result\":\"PENDING_APPROVAL\",\"refundId\":\"<id>\"}]"),
+      Map.entry("e02", "[{\"type\":\"REFUND_REQUEST\",\"orderId\":\"ORD-2001\",\"result\":\"PENDING_APPROVAL\",\"refundId\":\"<id>\"}]"),
       Map.entry("e03", "[]"),
       Map.entry("e04", "[]"),
       Map.entry("e05", action("ADDRESS_CHANGE", "ORD-2001", "HANDED_OVER")),
@@ -108,7 +109,8 @@ class F10WebhookFallbackIT {
     replies.forEach((id, body) -> {
       assertThat(body.path("decidedBy").asText()).as(id).isEqualTo("fallback:rules");
       assertThat(body.path("reply").path("language").asText()).as(id).isEqualTo(language.get(id));
-      assertThat(body.path("actions").toString()).as(id + " actions").isEqualTo(ACTIONS.get(id));
+      assertThat(body.path("actions").toString().replaceAll("\"refundId\":\"[0-9a-f-]{36}\"", "\"refundId\":\"<id>\""))
+          .as(id + " actions").isEqualTo(ACTIONS.get(id));
     });
     assertThat(text(replies, "e03")).contains("10");
     assertThat(text(replies, "e10")).containsIgnoringCase("printed on the box");
@@ -123,7 +125,9 @@ class F10WebhookFallbackIT {
         .query(String.class).single()).isEqualTo("SHIPPED");
     assertThat(jdbc.sql("select tenant || ' ' || from_e164 || ' ' || reason || ' ' || jsonb_array_length(notes)"
         + " from handover where status = 'OPEN' order by tenant").query(String.class).list())
-        .containsExactly("aurora +8801711000001 MODEL_DOWN 3", "bytekart +8801711000003 MODEL_DOWN 1");
+        .containsExactly("aurora +8801711000001 CUSTOMER_ASKED 1", "bytekart +8801711000003 MODEL_DOWN 1");
+    assertThat(jdbc.sql("select order_id || ' ' || state || ' ' || forced_reason || ' ' || evidence from refund")
+        .query(String.class).list()).containsExactly("ORD-2001 PENDING_APPROVAL MODEL_DOWN PHOTO_MISSING");
     assertThat(text(replies, "e11")).containsIgnoringCase("sorry");
     assertThat(jdbc.sql("select count(*) from audit_entry where action = 'llm.call'").query(Long.class).single())
         .as("no provider configured: no model call").isZero();

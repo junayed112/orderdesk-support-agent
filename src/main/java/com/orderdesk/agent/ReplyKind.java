@@ -23,7 +23,13 @@ public enum ReplyKind {
   ADDRESS_REFUSED,
   ADDRESS_NEEDED,
   HANDOVER_OPENED,
-  HANDOVER_ALREADY_OPEN;
+  HANDOVER_ALREADY_OPEN,
+  // U6 refund outcomes (template only: they state what code decided)
+  REFUND_PENDING,
+  REFUND_APPROVED,
+  REFUND_REFUSED,
+  REFUND_NOT_DELIVERED,
+  REFUND_STATUS;
 
   private static final Set<ReplyKind> MODEL_WORDED =
       EnumSet.of(POLICY_ANSWER, GENERAL, REQUEST_RECORDED, NEEDS_INFO);

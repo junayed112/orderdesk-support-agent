@@ -39,12 +39,17 @@ public class AgentHandler implements EventHandler {
     boolean mayStateWarranty =
         PolicyFacts.mayStateWarrantyDuration(scope.policy() == null ? null : scope.policy().rules());
 
-    boolean refused = m.injectionSuspected() || u.otherPersonRequested() || u.orderNotFound();
+    // An explicit request for a person is honoured even when the message also names another number
+    // or an unknown order (invariant 7, code review U6 #4); only an injection is still refused. The
+    // handover reveals nothing, and the reply then names no order.
+    boolean otherOrMissing = u.otherPersonRequested() || u.orderNotFound();
+    boolean refused = m.injectionSuspected() || (m.intent() != Intent.HANDOVER && otherOrMissing);
     if (!refused && (m.intent() == Intent.HANDOVER || m.intent().aboutAnOrder())) {
       Optional<ActionDecision> decided = actions.act(context);
       if (decided.isPresent()) {
         ActionDecision d = decided.get();
-        String orderId = d.action() != null && d.action().orderId() != null ? d.action().orderId() : m.orderId();
+        String orderId = d.action() != null && d.action().orderId() != null ? d.action().orderId()
+            : otherOrMissing ? null : m.orderId();
         ReplyFacts replyFacts =
             new ReplyFacts(d.kind(), m.language(), orderId, d.facts(), mayStateWarranty, policyLabel);
         List<ActionResult> done = d.action() == null ? List.of() : List.of(d.action());

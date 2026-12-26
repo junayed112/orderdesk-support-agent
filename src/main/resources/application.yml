@@ -33,6 +33,9 @@ management:
 orderdesk:
   payments:
     base-url: ${PAYMENTS_URL:http://localhost:9000}
+    # U6 / F17: every provider call; the read timeout is longer than the mock's 12 s late answers.
+    connect-timeout: 2s
+    read-timeout: 20s
   health:
     probe-timeout: 2s
   admin:
@@ -88,6 +91,29 @@ orderdesk:
   # U5 / F14
   handover:
     admin-list-limit: ${HANDOVER_ADMIN_LIST_LIMIT:200}
+  # U6 / F15: strictly more than this needs a person (invariant 5).
+  refunds:
+    auto-approve-max-bdt: 2000
+  # U6 / F17: retries are scheduled in the database, so they survive a crash.
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    poll-interval: 1s
+    batch-size: 10
+    concurrency: 4
+    # Longer than the read timeout plus a reconcile (U6 Q8).
+    lease: 45s
+    max-attempts: 6
+    backoff-initial: 2s
+    backoff-multiplier: 2.0
+    backoff-max: 60s
+  # U6 / F18: refunds left SENDING and events left PROCESSING by a crash.
+  recovery:
+    enabled: ${RECOVERY_ENABLED:true}
+    sweep-interval: 30s
+    batch-size: 20
+  # U6 / F16: [{"username":"…","passwordHash":"<BCrypt>","tenants":["aurora"]}]; no approvers by default.
+  # Quoted so that YAML keeps the JSON as one string.
+  approvers: '${APPROVERS_JSON:[]}'
 
 resilience4j:
   circuitbreaker:
@@ -99,3 +125,10 @@ resilience4j:
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 2
       llm-secondary: *llm-breaker
+      # U6 / F17: an open circuit sends nothing; the refund stays queued with its backoff.
+      payments:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3

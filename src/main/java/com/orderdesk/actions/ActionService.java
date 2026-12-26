@@ -23,6 +23,7 @@ import com.orderdesk.inbox.IntakeContext;
 import com.orderdesk.orders.Order;
 import com.orderdesk.orders.OrderActionRepository;
 import com.orderdesk.policies.PolicyRules;
+import com.orderdesk.refunds.RefundRequestAction;
 import com.orderdesk.scope.CustomerScope;
 import com.orderdesk.scope.ScopeService;
 import java.time.Clock;
@@ -49,16 +50,19 @@ public class ActionService implements CustomerActions {
   private final HandoverRepository handoverRows;
   private final SupersededCheck superseded;
   private final AuditService audit;
+  private final RefundRequestAction refunds;
   private final Clock clock;
 
   public ActionService(ScopeService scopes, OrderActionRepository orderActions, HandoverService handovers,
-      HandoverRepository handoverRows, SupersededCheck superseded, AuditService audit, Clock clock) {
+      HandoverRepository handoverRows, SupersededCheck superseded, AuditService audit, RefundRequestAction refunds,
+      Clock clock) {
     this.scopes = scopes;
     this.orderActions = orderActions;
     this.handovers = handovers;
     this.handoverRows = handoverRows;
     this.superseded = superseded;
     this.audit = audit;
+    this.refunds = refunds;
     this.clock = clock;
   }
 
@@ -85,6 +89,14 @@ public class ActionService implements CustomerActions {
     Order order = found.get();
     ActionType type = type(intent);
 
+    // U6 rule 1: a refund the order already has is reported (read-only), even for a late message.
+    if (intent == Intent.REFUND_REQUEST) {
+      Optional<ActionDecision> existing = refunds.existing(ctx, order);
+      if (existing.isPresent()) {
+        return existing;
+      }
+    }
+
     // After the no-orders and which-order checks (code review U5 #6): a late message about a known
     // order is superseded by a later action on it, or goes to a person.
     if (!ctx.mayChangeState() && intent.changesState()) {
@@ -104,6 +116,10 @@ public class ActionService implements CustomerActions {
       return Optional.of(d);
     }
 
+    if (intent == Intent.REFUND_REQUEST) {
+      return Optional.of(refund(ctx, order, open));
+    }
+
     Optional<ActionGate> gate = ActionGates.check(u, open.isPresent());
     if (gate.isPresent()) {
       auditAction(ctx, type, order, ActionOutcome.HANDED_OVER, "gate." + gate.get().name(), false);
@@ -113,7 +129,7 @@ public class ActionService implements CustomerActions {
     return switch (intent) {
       case CANCEL -> Optional.of(cancel(ctx, order, false));
       case ADDRESS_CHANGE -> Optional.of(changeAddress(ctx, order, false));
-      default -> Optional.empty(); // REFUND_REQUEST: REQUEST_RECORDED until U6
+      default -> Optional.empty();
     };
   }
 
@@ -173,6 +189,27 @@ public class ActionService implements CustomerActions {
         return policyGap(ctx, ActionType.ADDRESS_CHANGE, order, verdict, raced);
       }
     }
+  }
+
+  /**
+   * U6: a person who already has the conversation gets a note. Otherwise the refund rules decide;
+   * a request from the keyword rules or with low confidence still creates the refund, but it always
+   * waits for a person (U6 Q1), so it skips U5's model-down and low-confidence gates.
+   */
+  private ActionDecision refund(IntakeContext ctx, Order order, Optional<Handover> open) {
+    if (open.isPresent()) {
+      auditAction(ctx, ActionType.REFUND_REQUEST, order, ActionOutcome.HANDED_OVER, "gate.HANDOVER_OPEN", false);
+      return handover(ctx, open.get().reason(), ActionType.REFUND_REQUEST, order.orderId());
+    }
+    RefundRequestAction.Result r = refunds.request(ctx, order);
+    if (r.handover() == null) {
+      return r.decision();
+    }
+    ActionDecision d = handover(ctx, r.handover(), ActionType.REFUND_REQUEST, order.orderId());
+    if (r.handover() == HandoverReason.UNDECIDED_ORDER) {
+      return new ActionDecision(d.action(), ReplyKind.ORDER_UNCONFIRMED, List.of(), r.handover(), d.status());
+    }
+    return d;
   }
 
   /** The status changed between our read and our update: decide once more on the fresh row. */

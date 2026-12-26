@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,6 +28,8 @@ public class HandoverService {
 
   /** Customer words kept in a note, at most. */
   static final int NOTE_TEXT_MAX = 500;
+
+  static final int OPEN_OR_NOTE_ATTEMPTS = 3;
 
   private final HandoverRepository repository;
   private final AuditService audit;
@@ -46,15 +49,23 @@ public class HandoverService {
   public HandoverOutcome openOrNote(String tenant, String fromE164, HandoverReason reason, String eventId,
       String text, Instant now, String policyVersion) {
     HandoverNote note = new HandoverNote(now, eventId, reason, shorten(text));
-    UUID id = UUID.randomUUID();
-    if (repository.insertIfNoneOpen(id, tenant, fromE164, reason, note, now)) {
-      record(tenant, "handover.opened", id, eventId, reason, ActorType.RULE, "rule:handover", policyVersion);
-      return new HandoverOutcome(repository.find(tenant, id).orElseThrow(), true);
+    // The open handover can be closed by a person between our conflicting insert and our note
+    // (code review U6 #1): then there is none to note on, so try the insert again.
+    for (int attempt = 1; attempt <= OPEN_OR_NOTE_ATTEMPTS; attempt++) {
+      UUID id = UUID.randomUUID();
+      if (repository.insertIfNoneOpen(id, tenant, fromE164, reason, note, now)) {
+        record(tenant, "handover.opened", id, eventId, reason, ActorType.RULE, "rule:handover", policyVersion);
+        return new HandoverOutcome(repository.find(tenant, id).orElseThrow(), true);
+      }
+      Optional<UUID> open = repository.addNote(tenant, fromE164, note);
+      if (open.isPresent()) {
+        record(tenant, "handover.noted", open.get(), eventId, reason, ActorType.RULE, "rule:handover",
+            policyVersion);
+        return new HandoverOutcome(repository.find(tenant, open.get()).orElseThrow(), false);
+      }
     }
-    UUID open = repository.addNote(tenant, fromE164, note)
-        .orElseThrow(() -> new IllegalStateException("no open handover after a conflicting insert"));
-    record(tenant, "handover.noted", open, eventId, reason, ActorType.RULE, "rule:handover", policyVersion);
-    return new HandoverOutcome(repository.find(tenant, open).orElseThrow(), false);
+    throw new IllegalStateException("the open handover kept changing; gave up after "
+        + OPEN_OR_NOTE_ATTEMPTS + " attempts");
   }
 
   /**

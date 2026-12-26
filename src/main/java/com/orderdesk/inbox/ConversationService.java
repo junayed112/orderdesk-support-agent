@@ -336,7 +336,7 @@ public class ConversationService {
         try {
           reply = composer.templateReply(result.facts());
         } catch (RuntimeException templateError) {
-          reply = new Reply(result.facts().language(), properties.safeFailureText());
+          reply = ReplyComposer.decidedFallback(result.facts().language());
         }
         arrival = decision.arrival();
         outcome = result.status();
