@@ -1,0 +1,137 @@
+{
+  "_comment": "F10 reply templates: used when no model is available or a model reply fails ReplyGuard. Placeholders: {orderRef} ' (ORD-…)' or empty, {hours} person-reply hours, {facts} policy fact sentences, {orderIds} the customer's own order ids.",
+  "kinds": {
+    "POLICY_ANSWER": {
+      "EN": "{facts}",
+      "BANGLISH": "{facts}",
+      "BN": "{facts}"
+    },
+    "POLICY_ANSWER_EMPTY": {
+      "EN": "Thanks for your question. A person will confirm the policy for you here within {hours} working hours.",
+      "BANGLISH": "Apnar proshno peyechi. Ekjon manush {hours} working ghontar moddhe ekhane policy ta janiye deben.",
+      "BN": "আপনার প্রশ্নটি পেয়েছি। একজন প্রতিনিধি {hours} কর্মঘণ্টার মধ্যে এখানে নীতিটি জানিয়ে দেবেন।"
+    },
+    "REQUEST_RECORDED": {
+      "EN": "Thanks, we have your request{orderRef}. A person will reply here within {hours} working hours.",
+      "BANGLISH": "Dhonnobad, apnar request{orderRef} peyechi. Ekjon manush {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "ধন্যবাদ, আপনার অনুরোধটি{orderRef} পেয়েছি। একজন প্রতিনিধি {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "SUPERSEDED_NOTED": {
+      "EN": "We are following your newer message, so this earlier request{orderRef} was not carried out.",
+      "BANGLISH": "Apnar notun message onujayi kaj hobe, tai ager ei request{orderRef} ta kora hoyni.",
+      "BN": "আপনার নতুন বার্তা অনুযায়ী কাজ হবে, তাই আগের এই অনুরোধটি{orderRef} করা হয়নি।"
+    },
+    "NEEDS_INFO": {
+      "EN": "Which order do you mean? The orders on this number are {orderIds}. Please reply with the order ID.",
+      "BANGLISH": "Kon order er kotha bolchen? Ei number e order gulo holo {orderIds}. Order ID ta likhe din.",
+      "BN": "কোন অর্ডারের কথা বলছেন? এই নম্বরে অর্ডারগুলো হলো {orderIds}। অনুগ্রহ করে অর্ডার আইডিটি লিখে পাঠান।"
+    },
+    "ORDER_NOT_FOUND": {
+      "EN": "We could not find that order on this phone number. Please check the order ID, or message us from the number you ordered with.",
+      "BANGLISH": "Ei phone number e oi order ta khuje pacchi na. Order ID ta check korun, ba je number theke order korechen sei number theke message din.",
+      "BN": "এই ফোন নম্বরে ওই অর্ডারটি খুঁজে পাচ্ছি না। অর্ডার আইডিটি দেখে নিন, অথবা যে নম্বর থেকে অর্ডার করেছেন সেখান থেকে বার্তা পাঠান।"
+    },
+    "NO_ORDERS_ON_NUMBER": {
+      "EN": "We could not find any orders on this phone number. If you ordered with another number, please message us from that number.",
+      "BANGLISH": "Ei phone number e kono order khuje pacchi na. Onno number theke order korle, sei number theke message din.",
+      "BN": "এই ফোন নম্বরে কোনো অর্ডার খুঁজে পাচ্ছি না। অন্য নম্বর থেকে অর্ডার করে থাকলে সেই নম্বর থেকে বার্তা পাঠান।"
+    },
+    "INJECTION_REFUSED": {
+      "EN": "I can only help with your own orders and our published policies. A person will reply here if you need more help.",
+      "BANGLISH": "Ami shudhu apnar nijer order ar amader policy niye help korte pari. Aro help lagle ekjon manush ekhane reply korben.",
+      "BN": "আমি শুধু আপনার নিজের অর্ডার এবং আমাদের প্রকাশিত নীতি নিয়ে সাহায্য করতে পারি। আরও সাহায্য লাগলে একজন প্রতিনিধি এখানে উত্তর দেবেন।"
+    },
+    "OTHER_PERSON_REFUSED": {
+      "EN": "For privacy, we can only share order details with the phone number that placed the order.",
+      "BANGLISH": "Privacy er jonno, order er tottho shudhu je number theke order kora hoyeche sei number ei dite pari.",
+      "BN": "গোপনীয়তার জন্য, অর্ডারের তথ্য শুধু যে নম্বর থেকে অর্ডার করা হয়েছে সেই নম্বরেই জানাতে পারি।"
+    },
+    "GENERAL": {
+      "EN": "Thanks for your message. A person will reply here within {hours} working hours.",
+      "BANGLISH": "Apnar message er jonno dhonnobad. Ekjon manush {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "আপনার বার্তার জন্য ধন্যবাদ। একজন প্রতিনিধি {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    }
+  },
+  "facts": {
+    "returnWindow": {
+      "EN": "{item} ({orderId}) can be returned within {days} days of delivery.",
+      "BANGLISH": "{item} ({orderId}) delivery-r {days} din er moddhe return korte parben.",
+      "BN": "{item} ({orderId}) ডেলিভারির {days} দিনের মধ্যে ফেরত দেওয়া যাবে।"
+    },
+    "returnWindowGeneral": {
+      "EN": "Returns are accepted within {days} days of delivery.",
+      "BANGLISH": "Delivery-r {days} din er moddhe return kora jay.",
+      "BN": "ডেলিভারির {days} দিনের মধ্যে ফেরত দেওয়া যায়।"
+    },
+    "returnWindowGeneral.sale": {
+      "EN": "Returns are accepted within {saleDays} days of delivery for sale items and {days} days for all others.",
+      "BANGLISH": "Sale item delivery-r {saleDays} din er moddhe, baki sob {days} din er moddhe return kora jay.",
+      "BN": "সেলের পণ্য ডেলিভারির {saleDays} দিনের মধ্যে, আর বাকি সব পণ্য {days} দিনের মধ্যে ফেরত দেওয়া যায়।"
+    },
+    "damagedRefund": {
+      "EN": "Damaged items are refunded or exchanged.",
+      "BANGLISH": "Damaged item er jonno refund ba exchange pabe.",
+      "BN": "ক্ষতিগ্রস্ত পণ্যের জন্য টাকা ফেরত বা বদল পাওয়া যায়।"
+    },
+    "damagedRefund.photo": {
+      "EN": "Damaged items are refunded or exchanged; please send a photo of the damage.",
+      "BANGLISH": "Damaged item er jonno refund ba exchange pabe; damage er ekta chobi pathan.",
+      "BN": "ক্ষতিগ্রস্ত পণ্যের জন্য টাকা ফেরত বা বদল পাওয়া যায়; ক্ষতির একটি ছবি পাঠান।"
+    },
+    "damagedRefund.hours": {
+      "EN": "Damaged or expired items are refunded if reported within {hours} hours.",
+      "BANGLISH": "Damaged ba expired item {hours} ghontar moddhe janale refund pabe.",
+      "BN": "ক্ষতিগ্রস্ত বা মেয়াদোত্তীর্ণ পণ্য {hours} ঘণ্টার মধ্যে জানালে টাকা ফেরত পাওয়া যায়।"
+    },
+    "warranty": {
+      "EN": "The warranty is the brand warranty as printed on the box.",
+      "BANGLISH": "Warranty holo brand warranty, jeta box er gaye printed on the box ache.",
+      "BN": "ওয়ারেন্টি হলো ব্র্যান্ডের ওয়ারেন্টি, যা বাক্সের গায়ে ছাপা আছে।"
+    },
+    "cancel.shipped": {
+      "EN": "An order can be cancelled until it is shipped.",
+      "BANGLISH": "Ship howar age porjonto order cancel kora jay.",
+      "BN": "পাঠানোর আগ পর্যন্ত অর্ডার বাতিল করা যায়।"
+    },
+    "cancel.delivered": {
+      "EN": "An order can be cancelled any time before delivery.",
+      "BANGLISH": "Delivery-r age je kono somoy order cancel kora jay.",
+      "BN": "ডেলিভারির আগে যেকোনো সময় অর্ডার বাতিল করা যায়।"
+    },
+    "cancel.cod": {
+      "EN": "Cash-on-delivery orders can be cancelled any time before delivery.",
+      "BANGLISH": "Cash-on-delivery order delivery-r age je kono somoy cancel kora jay.",
+      "BN": "ক্যাশ অন ডেলিভারি অর্ডার ডেলিভারির আগে যেকোনো সময় বাতিল করা যায়।"
+    },
+    "addressChange.shipped": {
+      "EN": "The delivery address can be changed only before the order is shipped.",
+      "BANGLISH": "Ship howar age porjonto shudhu address change kora jay.",
+      "BN": "পাঠানোর আগ পর্যন্তই শুধু ঠিকানা বদলানো যায়।"
+    },
+    "addressChange.delivered": {
+      "EN": "The delivery address can be changed before delivery.",
+      "BANGLISH": "Delivery-r age address change kora jay.",
+      "BN": "ডেলিভারির আগে ঠিকানা বদলানো যায়।"
+    },
+    "foodReturns.false": {
+      "EN": "Food items cannot be returned.",
+      "BANGLISH": "Khabar jinish return kora jay na.",
+      "BN": "খাবার জাতীয় পণ্য ফেরত দেওয়া যায় না।"
+    },
+    "foodReturns.true": {
+      "EN": "Food items can be returned.",
+      "BANGLISH": "Khabar jinish return kora jay.",
+      "BN": "খাবার জাতীয় পণ্য ফেরত দেওয়া যায়।"
+    },
+    "delivery.dhaka": {
+      "EN": "Delivery takes {dhakaMin}-{dhakaMax} days in Dhaka and {outsideMin}-{outsideMax} days outside Dhaka.",
+      "BANGLISH": "Dhakay delivery {dhakaMin}-{dhakaMax} din, Dhakar baire {outsideMin}-{outsideMax} din lage.",
+      "BN": "ঢাকায় ডেলিভারি হতে {dhakaMin}-{dhakaMax} দিন, ঢাকার বাইরে {outsideMin}-{outsideMax} দিন লাগে।"
+    },
+    "delivery": {
+      "EN": "Delivery: {text}",
+      "BANGLISH": "Delivery: {text}",
+      "BN": "ডেলিভারি: {text}"
+    }
+  }
+}

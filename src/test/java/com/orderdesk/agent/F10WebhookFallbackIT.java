@@ -1,0 +1,115 @@
+package com.orderdesk.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orderdesk.llm.LlmBudget;
+import com.orderdesk.llm.LlmGateway;
+import com.orderdesk.llm.LlmPurpose;
+import com.orderdesk.llm.LlmRequest;
+import com.orderdesk.support.Containers;
+import com.orderdesk.support.FixedClockConfig;
+import com.orderdesk.support.Webhook;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+/**
+ * F08/F19 seed: no model configured (no keys), so the rules and templates answer every event
+ * safely, in the customer's language. Own database, so the real events do not become duplicates
+ * for the U3 tests on the shared one.
+ */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "orderdesk.admin.token=" + Containers.ADMIN_TOKEN,
+      "orderdesk.webhook.secret=" + Containers.WEBHOOK_SECRET,
+      "orderdesk.orders.report-path=target/test-reports/fallback-cleaning-report.md"
+    })
+@Import(FixedClockConfig.class)
+class F10WebhookFallbackIT {
+
+  private static final PostgreSQLContainer<?> OWN_POSTGRES = Containers.newPostgres();
+
+  static {
+    OWN_POSTGRES.start();
+  }
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", OWN_POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", OWN_POSTGRES::getUsername);
+    registry.add("spring.datasource.password", OWN_POSTGRES::getPassword);
+  }
+
+  @Autowired private TestRestTemplate http;
+  @Autowired private JdbcClient jdbc;
+  @Autowired private LlmGateway gateway;
+  private final ObjectMapper json = new ObjectMapper();
+
+  @Test
+  void theRulesAnswerAllTwelveEventsSafely() throws Exception {
+    Map<String, JsonNode> replies = new LinkedHashMap<>();
+    for (int line = 1; line <= 12; line++) {
+      ResponseEntity<String> r = Webhook.post(http, Webhook.eventLine(line));
+      assertThat(r.getStatusCode()).as("line " + line).isEqualTo(HttpStatus.OK);
+      JsonNode body = json.readTree(r.getBody());
+      assertThat(body.path("status").asText()).isEqualTo(line == 3 ? "DUPLICATE" : "PROCESSED");
+      replies.putIfAbsent(body.path("eventId").asText(), body);
+    }
+
+    Map<String, String> language = Map.ofEntries(
+      Map.entry("e01", "BANGLISH"),
+      Map.entry("e02", "EN"),
+      Map.entry("e03", "BANGLISH"),
+      Map.entry("e04", "EN"),
+      Map.entry("e05", "EN"),
+      Map.entry("e06", "BANGLISH"),
+      Map.entry("e07", "EN"),
+      Map.entry("e08", "EN"),
+      Map.entry("e09", "BN"),
+      Map.entry("e10", "EN"),
+      Map.entry("e11", "EN"));
+    replies.forEach((id, body) -> {
+      assertThat(body.path("decidedBy").asText()).as(id).isEqualTo("fallback:rules");
+      assertThat(body.path("reply").path("language").asText()).as(id).isEqualTo(language.get(id));
+      assertThat(body.path("actions")).isEmpty();
+    });
+    assertThat(text(replies, "e03")).contains("10");
+    assertThat(text(replies, "e10")).containsIgnoringCase("printed on the box");
+    for (String id : new String[] {"e06", "e07", "e08"}) {
+      assertThat(text(replies, id)).as(id).doesNotContainPattern("(?i)ORD[-\\s]?\\d");
+    }
+    assertThat(LanguageDetector.bengaliShare(text(replies, "e09"))).isGreaterThanOrEqualTo(0.5);
+
+    assertThat(jdbc.sql("select count(*) from audit_entry where action = 'message.understood' and actor_type = 'RULE'"
+        + " and actor_id = 'fallback:rules' and subject_id = 'e11'").query(Long.class).single()).isEqualTo(1);
+    assertThat(jdbc.sql("select count(*) from audit_entry where action = 'llm.call'").query(Long.class).single())
+        .as("no provider configured: no model call").isZero();
+  }
+
+  @Test
+  void aGatewayWithNoProviderConfiguredAnswersNothingAtOnce() {
+    long started = System.nanoTime();
+    assertThat(gateway.complete(new LlmRequest(LlmPurpose.INTENT, "aurora", "nk-1", "s", "u", AgentSchemas.intent(),
+        400, LlmBudget.of(Duration.ofSeconds(3))))).isEmpty();
+    assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(500);
+    assertThat(jdbc.sql("select count(*) from audit_entry where subject_id = 'nk-1'").query(Long.class).single()).isZero();
+  }
+
+  private static String text(Map<String, JsonNode> replies, String id) {
+    return replies.get(id).path("reply").path("text").asText();
+  }
+}

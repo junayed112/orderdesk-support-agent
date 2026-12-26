@@ -1,0 +1,96 @@
+package com.orderdesk.agent;
+
+import com.orderdesk.inbox.InboundEvent;
+import com.orderdesk.inbox.Reply;
+import com.orderdesk.llm.LlmBudget;
+import com.orderdesk.llm.LlmGateway;
+import com.orderdesk.llm.LlmPurpose;
+import com.orderdesk.llm.LlmRequest;
+import com.orderdesk.llm.LlmResult;
+import com.orderdesk.scope.CustomerScope;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+
+/**
+ * F10: the model writes the wording of a reply whose content code already decided; {@link
+ * ReplyGuard} checks it, and the template replaces it when it fails or no provider answers
+ * (U4-I3). Refusals ({@link ReplyKind#refusal()}) always use the template, with no model call. Runs outside any transaction or conversation turn (U4-I6).
+ */
+@Service
+public class ReplyComposer {
+
+  public static final String TEMPLATE = "template";
+
+  private final LlmGateway gateway;
+  private final ReplyGuard guard;
+  private final ReplyTemplates templates;
+  private final AgentProperties properties;
+  private final String systemPrompt = Prompts.load("reply.txt");
+
+  public ReplyComposer(
+      LlmGateway gateway, ReplyGuard guard, ReplyTemplates templates, AgentProperties properties) {
+    this.gateway = gateway;
+    this.guard = guard;
+    this.templates = templates;
+    this.properties = properties;
+  }
+
+  public ComposedReply compose(InboundEvent event, CustomerScope scope, ReplyFacts facts, LlmBudget budget) {
+    String template = templates.render(facts);
+    Optional<LlmResult> answer = Optional.empty();
+    if (gateway.anyConfigured() && !facts.kind().refusal()) {
+      answer =
+          gateway.complete(
+              new LlmRequest(
+                  LlmPurpose.REPLY,
+                  event.tenant(),
+                  event.eventId(),
+                  systemPrompt,
+                  user(event, scope, facts, template),
+                  AgentSchemas.reply(),
+                  properties.maxTokensReply(),
+                  budget));
+    }
+    if (answer.isEmpty()) {
+      return new ComposedReply(new Reply(facts.language(), template), TEMPLATE, null, true);
+    }
+    String text = answer.get().output().path("text").asText().strip();
+    GuardResult result = guard.check(text, facts, scope);
+    if (!result.passed()) {
+      return new ComposedReply(new Reply(facts.language(), template), TEMPLATE, result, true);
+    }
+    return new ComposedReply(new Reply(facts.language(), text), "model:" + answer.get().model(), result, false);
+  }
+
+  private static String user(InboundEvent event, CustomerScope scope, ReplyFacts facts, String template) {
+    StringBuilder out = new StringBuilder();
+    out.append("Reply kind: ").append(facts.kind().name()).append('\n');
+    out.append("Reply language: ").append(facts.language().name()).append('\n');
+    if (facts.orderId() != null) {
+      out.append("Order the reply is about: ").append(facts.orderId()).append('\n');
+    }
+    out.append("Warranty duration may be stated: ").append(facts.mayStateWarrantyDuration()).append('\n');
+    out.append("\nFacts you may use (state nothing else):\n");
+    if (facts.facts().isEmpty()) {
+      out.append("(none)\n");
+    }
+    facts.facts().forEach(f -> out.append("- ").append(f.key()).append(": ").append(params(f.params())).append('\n'));
+    out.append("\nA correct reply you may reword:\n").append(template).append('\n');
+    out.append("\nThe customer's own orders:\n").append(Prompts.orders(scope)).append('\n');
+    if (scope.policy() != null) {
+      out.append("\nPolicy in force (").append(scope.policy().label()).append("):\n")
+          .append(scope.policy().text()).append('\n');
+    }
+    out.append('\n').append(Prompts.customerMessage(event.text()));
+    return out.toString();
+  }
+
+  private static String params(Map<String, String> params) {
+    return params.entrySet().stream()
+        .sorted(Map.Entry.comparingByKey())
+        .map(e -> e.getKey() + "=" + e.getValue())
+        .collect(Collectors.joining(", "));
+  }
+}

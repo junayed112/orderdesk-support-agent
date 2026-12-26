@@ -33,3 +33,6 @@ reports/raw/
 
 # Local per-feature Q&A notes (answers are also recorded in aidlc/bolts/<unit>/plan.md)
 aidlc/qa/
+
+# Local code-review notes per unit (findings and fixes; summary also goes into aidlc/bolts/<unit>/log.md)
+aidlc/code-review/

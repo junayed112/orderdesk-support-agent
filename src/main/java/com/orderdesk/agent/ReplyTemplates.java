@@ -1,0 +1,101 @@
+package com.orderdesk.agent;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * F10 templates ({@code replies/templates.json}): one per reply kind and language, plus one
+ * sentence per policy fact. Used when no model reply is available or the guard rejects it. Every
+ * template passes {@link ReplyGuard} itself.
+ */
+public class ReplyTemplates {
+
+  private static final String RESOURCE = "/replies/templates.json";
+
+  private final JsonNode kinds;
+  private final JsonNode factSentences;
+  private final int personReplyHours;
+
+  public ReplyTemplates(int personReplyHours) {
+    this.personReplyHours = personReplyHours;
+    try (InputStream in = ReplyTemplates.class.getResourceAsStream(RESOURCE)) {
+      if (in == null) {
+        throw new IllegalStateException(RESOURCE + " is missing");
+      }
+      JsonNode root = new ObjectMapper().readTree(in);
+      this.kinds = root.path("kinds");
+      this.factSentences = root.path("facts");
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  public String render(ReplyFacts facts) {
+    String language = facts.language().name();
+    Map<String, String> values = new HashMap<>();
+    values.put("hours", String.valueOf(personReplyHours));
+    values.put("orderRef", facts.orderId() == null ? "" : " (" + facts.orderId() + ")");
+    values.put("orderIds", param(facts, "orderChoice", "orderIds"));
+    String kind = facts.kind().name();
+    if (facts.kind() == ReplyKind.POLICY_ANSWER) {
+      String sentences = factSentences(facts.facts(), language);
+      if (sentences.isEmpty()) {
+        kind = "POLICY_ANSWER_EMPTY";
+      }
+      values.put("facts", sentences);
+    }
+    return fill(kinds.path(kind).path(language).asText(), values).strip();
+  }
+
+  /** One sentence per fact that has a template, in the order given. */
+  public String factSentences(List<Fact> facts, String language) {
+    List<String> sentences = new ArrayList<>();
+    for (Fact f : facts) {
+      String key = variant(f);
+      JsonNode template = factSentences.path(key).path(language);
+      if (template.isTextual()) {
+        sentences.add(fill(template.asText(), f.params()));
+      }
+    }
+    return String.join(" ", sentences);
+  }
+
+  private static String variant(Fact f) {
+    Map<String, String> p = f.params();
+    return switch (f.key()) {
+      case "returnWindowGeneral" -> p.containsKey("saleDays") ? "returnWindowGeneral.sale" : f.key();
+      case "damagedRefund" ->
+          p.containsKey("hours") ? "damagedRefund.hours"
+              : "true".equals(p.get("photoRequired")) ? "damagedRefund.photo" : f.key();
+      case "cancel" ->
+          "true".equals(p.get("codOnly")) ? "cancel.cod" : "cancel." + p.getOrDefault("until", "shipped");
+      case "addressChange" -> "addressChange." + p.getOrDefault("until", "shipped");
+      case "foodReturns" -> "foodReturns." + p.getOrDefault("allowed", "false");
+      case "delivery" -> p.containsKey("dhakaMin") ? "delivery.dhaka" : f.key();
+      default -> f.key();
+    };
+  }
+
+  private static String param(ReplyFacts facts, String key, String param) {
+    return facts.facts().stream()
+        .filter(f -> f.key().equals(key))
+        .map(f -> f.params().getOrDefault(param, ""))
+        .findFirst()
+        .orElse("");
+  }
+
+  private static String fill(String template, Map<String, String> values) {
+    String out = template;
+    for (Map.Entry<String, String> v : values.entrySet()) {
+      out = out.replace("{" + v.getKey() + "}", v.getValue() == null ? "" : v.getValue());
+    }
+    return out;
+  }
+}
