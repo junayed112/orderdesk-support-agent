@@ -27,7 +27,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * it; a redelivery gets the stored response as {@code DUPLICATE}, waits for a running copy (up to
  * {@code duplicate-wait}, then 202), takes over a crashed copy whose lease expired, or gets 409
  * when its body differs. Lease times use the injected {@link Clock}. A live owner holds the event's
- * advisory lock while it processes, so only a crashed copy can be taken over. On database trouble
+ * advisory lock in its transactions (deciding, storing the reply); during the model calls between
+ * them it holds a fresh lease instead, and those calls are bounded by the message budget, which
+ * must be shorter than the lease ({@code ConversationService}). So only a crashed copy can be taken
+ * over. On database trouble
  * the owner gives its lease up, so the channel's retry processes the event at once.
  */
 @Service

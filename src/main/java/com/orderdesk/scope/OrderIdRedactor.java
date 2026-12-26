@@ -22,6 +22,19 @@ public final class OrderIdRedactor {
 
   private OrderIdRedactor() {}
 
+  /** Every order id in the text, normalised to {@code ORD-<digits>}, in order of appearance. */
+  public static java.util.List<String> findIds(String text) {
+    java.util.List<String> ids = new java.util.ArrayList<>();
+    if (text == null) {
+      return ids;
+    }
+    Matcher m = ORDER_ID.matcher(text);
+    while (m.find()) {
+      ids.add("ORD-" + m.group(1));
+    }
+    return ids;
+  }
+
   /** Replaces every order id that is not one of the customer's own with {@value #REPLACEMENT}. */
   public static String redact(String text, CustomerScope scope) {
     if (text == null) {

@@ -22,6 +22,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <resilience4j.version>2.4.0</resilience4j.version>
     <commons-csv.version>1.14.1</commons-csv.version>
+    <anthropic-java.version>3.16.0</anthropic-java.version>
     <wiremock.version>3.13.3</wiremock.version>
     <archunit.version>1.5.1</archunit.version>
     <spotless.version>3.12.0</spotless.version>
@@ -83,6 +84,12 @@
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-csv</artifactId>
       <version>${commons-csv.version}</version>
+    </dependency>
+    <!-- U4 primary model provider (official Anthropic SDK; approved in the U4 plan, Q1) -->
+    <dependency>
+      <groupId>com.anthropic</groupId>
+      <artifactId>anthropic-java</artifactId>
+      <version>${anthropic-java.version}</version>
     </dependency>
 
     <!-- Tests -->

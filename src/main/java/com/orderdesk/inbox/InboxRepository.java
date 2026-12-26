@@ -22,10 +22,11 @@ public class InboxRepository {
       ProcessingState state,
       Instant leaseUntil,
       UUID leaseToken,
-      String response) {}
+      String response,
+      String decision) {}
 
   private static final String SELECT =
-      "select body_hash, state, lease_until, lease_token, response::text as response"
+      "select body_hash, state, lease_until, lease_token, response::text as response, decision::text as decision"
           + " from inbound_event where tenant = :tenant and event_id = :eventId";
 
   private final JdbcClient jdbc;
@@ -69,8 +70,9 @@ public class InboxRepository {
   }
 
   /**
-   * Held by the owner for its whole processing transaction. A crashed owner's connection is gone,
-   * so its lock is gone too; a live owner's is not, so its event cannot be taken over.
+   * Held by the owner in its transactions (deciding, storing the reply). A crashed owner's
+   * connection is gone, so its lock is gone too. Between those transactions (model calls) a live
+   * owner is protected by its fresh lease, renewed before each phase and longer than the budget.
    */
   public void lockEvent(String tenant, String eventId) {
     jdbc.sql("select pg_advisory_xact_lock(2, hashtext(:key))")
@@ -130,6 +132,26 @@ public class InboxRepository {
         .update();
   }
 
+  /**
+   * Stores the decision taken in the turn and renews the lease for the reply phase; false (and
+   * nothing written) if {@code token} no longer owns the event.
+   */
+  public boolean storeDecision(
+      String tenant, String eventId, UUID token, String decisionJson, Instant now, Instant newLease) {
+    return jdbc.sql(
+                "update inbound_event set decision = cast(:decision as jsonb), decided_at = :now,"
+                    + " lease_until = :lease where tenant = :tenant and event_id = :eventId"
+                    + " and state = 'PROCESSING' and lease_token = :token and decision is null")
+            .param("decision", decisionJson)
+            .param("now", utc(now))
+            .param("lease", utc(newLease))
+            .param("tenant", tenant)
+            .param("eventId", eventId)
+            .param("token", token)
+            .update()
+        == 1;
+  }
+
   /** Stores the result; false (and nothing written) if {@code token} no longer owns the event. */
   public boolean complete(
       String tenant,
@@ -168,7 +190,8 @@ public class InboxRepository {
               ProcessingState.valueOf(rs.getString("state")),
               lease == null ? null : lease.toInstant(),
               rs.getObject("lease_token", UUID.class),
-              rs.getString("response"));
+              rs.getString("response"),
+              rs.getString("decision"));
         })
         .optional();
   }

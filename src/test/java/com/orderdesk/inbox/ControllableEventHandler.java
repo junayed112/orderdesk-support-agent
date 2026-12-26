@@ -1,5 +1,6 @@
 package com.orderdesk.inbox;
 
+import com.orderdesk.agent.AgentHandler;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,7 +11,7 @@ import org.springframework.context.annotation.Primary;
 /**
  * Test-only {@link EventHandler}: records every context, counts calls, can be slowed down or made
  * to throw, and tracks how many events run at the same time (overall and per conversation). It
- * delegates the reply to the real {@link AcknowledgeHandler}. State is static: call {@link
+ * delegates the reply to the real {@link AgentHandler}. State is static: call {@link
  * #reset()} in {@code @BeforeEach}.
  */
 public class ControllableEventHandler implements EventHandler {
@@ -29,9 +30,9 @@ public class ControllableEventHandler implements EventHandler {
       new ConcurrentHashMap<>();
   public static final AtomicInteger MAX_PER_CONVERSATION = new AtomicInteger();
 
-  private final AcknowledgeHandler delegate;
+  private final AgentHandler delegate;
 
-  public ControllableEventHandler(AcknowledgeHandler delegate) {
+  public ControllableEventHandler(AgentHandler delegate) {
     this.delegate = delegate;
   }
 
@@ -81,7 +82,7 @@ public class ControllableEventHandler implements EventHandler {
   public static class Config {
     @Bean
     @Primary
-    EventHandler controllableEventHandler(AcknowledgeHandler delegate) {
+    EventHandler controllableEventHandler(AgentHandler delegate) {
       return new ControllableEventHandler(delegate);
     }
   }

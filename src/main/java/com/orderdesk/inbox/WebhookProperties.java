@@ -12,8 +12,6 @@ public record WebhookProperties(
     @DefaultValue("10s") Duration duplicateWait,
     @DefaultValue("30s") Duration processingLease,
     @DefaultValue("4000") int maxTextLength,
-    @DefaultValue("Thanks, we have received your message. We will reply here shortly.")
-        String ackText,
     @DefaultValue("Sorry, something went wrong on our side. A person will reply to you here.")
         String safeFailureText) {
 

@@ -23,6 +23,17 @@ public class AuditRepository {
   private final JdbcClient jdbc;
   private final ObjectMapper json;
 
+  /** Sum of {@code cost_usd} on the {@code llm.call} rows of one event (0 when none). */
+  public java.math.BigDecimal modelCost(String tenant, String eventId) {
+    return jdbc.sql(
+            "select coalesce(sum(cost_usd), 0) from audit_entry where tenant = :tenant"
+                + " and action = 'llm.call' and subject_type = 'EVENT' and subject_id = :eventId")
+        .param("tenant", tenant)
+        .param("eventId", eventId)
+        .query(java.math.BigDecimal.class)
+        .single();
+  }
+
   public AuditRepository(JdbcClient jdbc, ObjectMapper json) {
     this.jdbc = jdbc;
     this.json = json;

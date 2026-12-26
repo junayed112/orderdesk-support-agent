@@ -56,3 +56,43 @@ orderdesk:
     # A copy still PROCESSING after this long is treated as crashed; a redelivery takes it over.
     processing-lease: 30s
     max-text-length: 4000
+  # U4 / F08: model gateway. A provider without a key (unset or a placeholder) is skipped; with no
+  # provider at all, the rules and templates answer (decidedBy: fallback:rules).
+  llm:
+    call-timeout: 6s
+    # All model calls of one message together; then the rules / templates answer.
+    message-budget: 12s
+    primary:
+      api-key: ${ANTHROPIC_API_KEY:}
+      base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+      model: claude-haiku-5-5
+      input-usd-per-mtok: 0.10
+      output-usd-per-mtok: 0.50
+    secondary:
+      # Any OpenAI-compatible endpoint; used only when key, model AND base URL are all set (no
+      # default endpoint). The demo uses Gemini Flash on Google's free tier
+      # (https://generativelanguage.googleapis.com/v1beta/openai/), whose prompts may be used by
+      # Google: fine for the invented data pack, never for real customer data.
+      api-key: ${SECONDARY_API_KEY:}
+      base-url: ${SECONDARY_BASE_URL:}
+      model: ${SECONDARY_MODEL:}
+      input-usd-per-mtok: ${SECONDARY_INPUT_USD_PER_MTOK:0}
+      output-usd-per-mtok: ${SECONDARY_OUTPUT_USD_PER_MTOK:0}
+  # U4 / F09, F10
+  agent:
+    confidence-threshold: 0.6
+    reply-max-chars: 600
+    person-reply-hours: 2
+    max-tokens-intent: 400
+    max-tokens-reply: 500
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      llm-primary: &llm-breaker
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+      llm-secondary: *llm-breaker

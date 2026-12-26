@@ -51,6 +51,10 @@ services:
       PAYMENTS_URL: http://payments:9000
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SECONDARY_API_KEY: ${SECONDARY_API_KEY:-}
+      SECONDARY_BASE_URL: ${SECONDARY_BASE_URL:-}
+      SECONDARY_MODEL: ${SECONDARY_MODEL:-}
       ORDERS_CSV: /app/data/orders.csv
       POLICIES_DIR: /app/data/policies
     volumes:

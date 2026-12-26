@@ -2,11 +2,18 @@ package com.orderdesk.inbox;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orderdesk.agent.ComposedReply;
+import com.orderdesk.agent.IntentClassifier;
+import com.orderdesk.agent.MessageUnderstanding;
+import com.orderdesk.agent.ReplyComposer;
+import com.orderdesk.agent.Understanding;
 import com.orderdesk.audit.ActorType;
 import com.orderdesk.audit.AuditDraft;
 import com.orderdesk.audit.AuditService;
 import com.orderdesk.audit.SubjectType;
 import com.orderdesk.core.web.TraceIdFilter;
+import com.orderdesk.llm.LlmBudget;
+import com.orderdesk.llm.LlmProperties;
 import com.orderdesk.scope.CustomerScope;
 import com.orderdesk.scope.ScopeService;
 import java.time.Clock;
@@ -21,11 +28,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Processes an event the caller owns (F06). It waits for the conversation's turn without holding a
- * connection, renewing its lease meanwhile, so a copy that is only waiting never looks crashed.
- * With the turn it locks the event, checks it still owns it (not taken over, not already done),
- * decides the arrival, raises {@code last_seq}, builds the customer's scope, runs the {@link
- * EventHandler}, audits the decision and stores the response, all in one transaction.
+ * Processes an event the caller owns (F06, U4 plan Q3), in four phases:
+ *
+ * <ol>
+ *   <li><b>Understand</b> (F09) from a scope snapshot, outside any transaction or turn.
+ *   <li><b>Decide</b> in the conversation turn, in one transaction, code only: lock the event, check
+ *       it is still ours, decide the arrival, raise {@code last_seq}, re-read the scope, run the
+ *       {@link EventHandler}, audit {@code message.understood} and store the decision.
+ *   <li><b>Compose</b> the reply (F10) outside any transaction or turn.
+ *   <li><b>Finish</b> in one short, token-fenced transaction: store the response and audit {@code
+ *       reply.composed} and {@code event.processed}.
+ * </ol>
+ *
+ * <p>No model call runs inside a transaction or while the turn is held (U4-I6). While waiting for
+ * the turn no connection is held and the lease is renewed, so a waiting copy never looks crashed.
+ * A copy that takes over after a crash finds the stored decision and resumes at phase 3 (U4-I7).
  */
 @Service
 public class ConversationService {
@@ -37,31 +54,60 @@ public class ConversationService {
   private final InboxRepository inbox;
   private final ScopeService scopes;
   private final EventHandler handler;
+  private final IntentClassifier classifier;
+  private final ReplyComposer composer;
   private final AuditService audit;
   private final TransactionTemplate tx;
   private final Clock clock;
   private final ObjectMapper json;
   private final WebhookProperties properties;
+  private final LlmProperties llm;
 
   public ConversationService(
       ConversationRepository conversations,
       InboxRepository inbox,
       ScopeService scopes,
       EventHandler handler,
+      IntentClassifier classifier,
+      ReplyComposer composer,
       AuditService audit,
       TransactionTemplate tx,
       Clock clock,
       ObjectMapper json,
-      WebhookProperties properties) {
+      WebhookProperties properties,
+      LlmProperties llm) {
     this.conversations = conversations;
     this.inbox = inbox;
     this.scopes = scopes;
     this.handler = handler;
+    this.classifier = classifier;
+    this.composer = composer;
     this.audit = audit;
     this.tx = tx;
     this.clock = clock;
     this.json = json;
     this.properties = properties;
+    this.llm = llm;
+    requireBudgetBelowLease(llm.messageBudget(), properties.processingLease());
+  }
+
+  /**
+   * The model phases run without the event's lock, so only the lease keeps a redelivery from
+   * taking over a live owner. Each phase starts with a fresh lease and is bounded by the message
+   * budget, so the budget must be shorter than the lease.
+   */
+  static void requireBudgetBelowLease(java.time.Duration budget, java.time.Duration lease) {
+    if (budget.compareTo(lease) >= 0) {
+      throw new IllegalStateException(
+          "orderdesk.llm.message-budget (" + budget + ") must be shorter than"
+              + " orderdesk.webhook.processing-lease (" + lease + ")");
+    }
+  }
+
+  /** A fresh lease before a phase without the event lock; false if we are no longer the owner. */
+  private boolean renewLease(InboundEvent e, UUID token) {
+    return inbox.renewLease(
+        e.tenant(), e.eventId(), token, clock.instant().plus(properties.processingLease()));
   }
 
   /**
@@ -69,62 +115,142 @@ public class ConversationService {
    * (another copy took it over or finished it); the caller then treats the call as a redelivery.
    */
   public Optional<WebhookResponse> process(InboundEvent e, Instant receivedAt, UUID token) {
-    while (true) {
-      Attempt attempt = tx.execute(status -> attempt(e, receivedAt, token));
-      if (attempt != Attempt.BUSY) {
-        return Optional.ofNullable(attempt.response());
+    // The policy in force when the customer wrote, but never later than when we received it (U3 Q4).
+    Instant policyTime = e.sentAt().isAfter(receivedAt) ? receivedAt : e.sentAt();
+    LlmBudget budget = LlmBudget.of(llm.messageBudget());
+
+    StoredDecision decision =
+        inbox.find(e.tenant(), e.eventId())
+            .map(InboxRepository.StoredEvent::decision)
+            .map(this::readDecision)
+            .orElse(null);
+    if (decision == null) {
+      // Phase 1: understand, outside any lock.
+      if (!renewLease(e, token)) {
+        return Optional.empty();
       }
-      sleep();
+      CustomerScope snapshot = scopes.load(e.tenant(), e.fromE164(), policyTime);
+      Understanding understanding = classifier.classify(e, snapshot, budget);
+      // Phase 2: decide in the turn.
+      while (true) {
+        Decided decided = tx.execute(status -> decide(e, receivedAt, policyTime, token, understanding));
+        if (decided == Decided.BUSY) {
+          sleep();
+          continue;
+        }
+        if (decided == Decided.LOST) {
+          return Optional.empty();
+        }
+        decision = decided.decision();
+        break;
+      }
     }
+    // Phase 3: compose, outside any lock.
+    if (!renewLease(e, token)) {
+      return Optional.empty();
+    }
+    CustomerScope scope = scopes.load(e.tenant(), e.fromE164(), policyTime);
+    ComposedReply composed = composer.compose(e, scope, decision.result().facts(), budget);
+    // Phase 4: store the response.
+    StoredDecision chosen = decision;
+    return tx.execute(status -> finish(e, token, chosen, composed, scope));
   }
 
-  /** {@code BUSY}: not our turn yet (lease renewed). Response null: we are not the owner. */
-  private record Attempt(WebhookResponse response) {
-    static final Attempt BUSY = new Attempt(null);
-    static final Attempt LOST = new Attempt(null);
+  /** {@code BUSY}: not our turn yet (lease renewed). {@code LOST}: we are not the owner. */
+  private record Decided(StoredDecision decision) {
+    static final Decided BUSY = new Decided(null);
+    static final Decided LOST = new Decided(null);
   }
 
-  private Attempt attempt(InboundEvent e, Instant receivedAt, UUID token) {
+  private Decided decide(
+      InboundEvent e, Instant receivedAt, Instant policyTime, UUID token, Understanding understanding) {
+    Instant now = clock.instant();
     if (!conversations.tryLock(e.tenant(), e.fromE164())) {
-      Instant lease = clock.instant().plus(properties.processingLease());
-      return inbox.renewLease(e.tenant(), e.eventId(), token, lease) ? Attempt.BUSY : Attempt.LOST;
+      Instant lease = now.plus(properties.processingLease());
+      return inbox.renewLease(e.tenant(), e.eventId(), token, lease) ? Decided.BUSY : Decided.LOST;
     }
     inbox.lockEvent(e.tenant(), e.eventId());
     InboxRepository.StoredEvent row = inbox.findForUpdate(e.tenant(), e.eventId()).orElseThrow();
     if (row.state() != ProcessingState.PROCESSING || !token.equals(row.leaseToken())) {
-      return Attempt.LOST;
+      return Decided.LOST;
+    }
+    if (row.decision() != null) {
+      return new Decided(readDecision(row.decision())); // never decided twice (U4-I7)
     }
     int previous = conversations.lastSeqForUpdate(e.tenant(), e.fromE164());
     Arrival arrival = Arrival.of(e.seq(), previous);
-    Instant now = clock.instant();
     conversations.setLastSeq(e.tenant(), e.fromE164(), Arrival.nextLastSeq(e.seq(), previous), now);
 
-    // The policy in force when the customer wrote, but never later than when we received it (Q4).
-    Instant policyTime = e.sentAt().isAfter(receivedAt) ? receivedAt : e.sentAt();
     CustomerScope scope = scopes.load(e.tenant(), e.fromE164(), policyTime);
     HandlerResult result =
-        handler.handle(new IntakeContext(e, arrival, previous, scope, receivedAt));
+        handler.handle(new IntakeContext(e, arrival, previous, scope, receivedAt, understanding));
+    StoredDecision decision = new StoredDecision(understanding, arrival, previous, result);
 
-    String policyLabel = scope.policy() == null ? null : scope.policy().label();
+    auditUnderstood(e, arrival, previous, scope, understanding);
+    if (!inbox.storeDecision(
+        e.tenant(), e.eventId(), token, write(decision), now, now.plus(properties.processingLease()))) {
+      // Cannot happen while we hold the row lock; never store a decision we do not own.
+      throw new IllegalStateException("lease of " + e.tenant() + "/" + e.eventId() + " was lost");
+    }
+    return new Decided(decision);
+  }
+
+  private Optional<WebhookResponse> finish(
+      InboundEvent e, UUID token, StoredDecision decision, ComposedReply composed, CustomerScope scope) {
+    inbox.lockEvent(e.tenant(), e.eventId());
+    InboxRepository.StoredEvent row = inbox.findForUpdate(e.tenant(), e.eventId()).orElseThrow();
+    if (row.state() != ProcessingState.PROCESSING || !token.equals(row.leaseToken())) {
+      return Optional.empty();
+    }
+    HandlerResult result = decision.result();
+    String policyLabel = result.facts() == null ? null : result.facts().policyLabel();
     WebhookResponse response =
         new WebhookResponse(
             e.eventId(),
             result.status(),
-            result.reply(),
+            composed.reply(),
             result.actions(),
             result.decidedBy(),
             policyLabel,
             MDC.get(TraceIdFilter.MDC_KEY));
 
+    Map<String, Object> replyInputs = new LinkedHashMap<>();
+    replyInputs.put("eventIds", List.of(e.eventId()));
+    replyInputs.put("kind", result.facts().kind().name());
+    replyInputs.put("language", result.facts().language().name());
+    replyInputs.put("factKeys", result.facts().facts().stream().map(f -> f.key()).toList());
+    Map<String, Object> replyOutput = new LinkedHashMap<>();
+    replyOutput.put("composedBy", composed.composedBy());
+    replyOutput.put("usedTemplate", composed.usedTemplate());
+    replyOutput.put("guardPassed", composed.guard() == null ? null : composed.guard().passed());
+    replyOutput.put("guardFailures", composed.guard() == null ? List.of() : composed.guard().failures());
+    boolean byModel = composed.composedBy().startsWith("model:");
+    audit.record(
+        new AuditDraft(
+            e.tenant(),
+            byModel ? ActorType.MODEL : ActorType.RULE,
+            byModel ? composed.composedBy() : "rules:" + composed.composedBy(),
+            "reply.composed",
+            SubjectType.EVENT,
+            e.eventId(),
+            replyInputs,
+            replyOutput,
+            policyLabel,
+            null,
+            null,
+            null));
+
     Map<String, Object> inputs = new LinkedHashMap<>();
     inputs.put("eventIds", List.of(e.eventId()));
     inputs.put("seq", e.seq());
-    inputs.put("arrival", arrival.name());
-    inputs.put("previousLastSeq", previous);
+    inputs.put("arrival", decision.arrival().name());
+    inputs.put("previousLastSeq", decision.previousLastSeq());
     inputs.put("scopeOrderIds", List.copyOf(scope.orderIds()));
     Map<String, Object> output = new LinkedHashMap<>();
     output.put("status", result.status().name());
     output.put("actions", result.actions().size());
+    output.put("replyKind", result.facts().kind().name());
+    output.put("totalCostUsd", audit.modelCost(e.tenant(), e.eventId()));
     ActorType actor = result.decidedBy().startsWith("model:") ? ActorType.MODEL : ActorType.RULE;
     audit.record(
         new AuditDraft(
@@ -142,11 +268,47 @@ public class ConversationService {
             null));
 
     if (!inbox.complete(
-        e.tenant(), e.eventId(), token, arrival, result.status(), write(response), now)) {
-      // Cannot happen while we hold the row lock; never store or return a result we do not own.
+        e.tenant(), e.eventId(), token, decision.arrival(), result.status(), write(response), clock.instant())) {
       throw new IllegalStateException("lease of " + e.tenant() + "/" + e.eventId() + " was lost");
     }
-    return new Attempt(response);
+    return Optional.of(response);
+  }
+
+  private void auditUnderstood(
+      InboundEvent e, Arrival arrival, int previous, CustomerScope scope, Understanding u) {
+    MessageUnderstanding m = u.value();
+    Map<String, Object> inputs = new LinkedHashMap<>();
+    inputs.put("eventIds", List.of(e.eventId()));
+    inputs.put("seq", e.seq());
+    inputs.put("arrival", arrival.name());
+    inputs.put("previousLastSeq", previous);
+    inputs.put("scopeOrderIds", List.copyOf(scope.orderIds()));
+    Map<String, Object> output = new LinkedHashMap<>();
+    output.put("language", m.language().name());
+    output.put("intent", m.intent().name());
+    output.put("orderId", m.orderId());
+    output.put("reason", m.reason() == null ? null : m.reason().name());
+    output.put("confidence", m.confidence());
+    output.put("injectionSuspected", m.injectionSuspected());
+    output.put("orderNotFound", u.orderNotFound());
+    output.put("otherPersonRequested", u.otherPersonRequested());
+    output.put("lowConfidence", u.lowConfidence());
+    output.put("needsOrderChoice", u.needsOrderChoice());
+    boolean byModel = u.decidedBy().startsWith("model:");
+    audit.record(
+        new AuditDraft(
+            e.tenant(),
+            byModel ? ActorType.MODEL : ActorType.RULE,
+            u.decidedBy(),
+            "message.understood",
+            SubjectType.EVENT,
+            e.eventId(),
+            inputs,
+            output,
+            scope.policy() == null ? null : scope.policy().label(),
+            null,
+            null,
+            null));
   }
 
   /**
@@ -206,9 +368,17 @@ public class ConversationService {
     }
   }
 
-  private String write(WebhookResponse response) {
+  private StoredDecision readDecision(String stored) {
     try {
-      return json.writeValueAsString(response);
+      return json.readValue(stored, StoredDecision.class);
+    } catch (JsonProcessingException ex) {
+      throw new IllegalStateException("stored decision cannot be read", ex);
+    }
+  }
+
+  private String write(Object value) {
+    try {
+      return json.writeValueAsString(value);
     } catch (JsonProcessingException ex) {
       throw new IllegalStateException(ex);
     }

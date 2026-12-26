@@ -57,11 +57,12 @@ class F05WebhookIntakeIT extends IntegrationTest {
     JsonNode e01 = body(first);
     assertThat(e01.path("eventId").asText()).isEqualTo("e01");
     assertThat(e01.path("status").asText()).isEqualTo("PROCESSED");
-    assertThat(e01.path("reply").path("language").asText()).isEqualTo("EN");
+    // U4: e01 is Banglish; with no model keys in the shared context the rules decide.
+    assertThat(e01.path("reply").path("language").asText()).isEqualTo("BANGLISH");
     assertThat(e01.path("reply").path("text").asText()).isNotBlank();
     assertThat(e01.path("actions").isArray()).isTrue();
     assertThat(e01.path("actions")).isEmpty();
-    assertThat(e01.path("decidedBy").asText()).isEqualTo("rules:intake-ack");
+    assertThat(e01.path("decidedBy").asText()).isEqualTo("fallback:rules");
     assertThat(e01.path("policyVersion").asText())
         .isEqualTo("aurora@v2"); // Q4: in force at sent_at
     assertThat(e01.path("traceId").asText()).isNotBlank();

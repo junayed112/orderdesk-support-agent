@@ -1,8 +1,8 @@
 package com.orderdesk.inbox;
 
 /**
- * Decides the reply and actions for one event. Runs inside the conversation lock and the processing
- * transaction, so it must be short. U3 has {@link AcknowledgeHandler}; U4 and U5 replace it.
+ * Decides what to say and do for one event. Runs inside the conversation turn and a transaction,
+ * so it must be short and code only: no model call (U4-I6). U4 has {@code AgentHandler}.
  */
 public interface EventHandler {
   HandlerResult handle(IntakeContext context);

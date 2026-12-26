@@ -48,6 +48,11 @@ public class AuditService {
   }
 
   @Transactional(readOnly = true)
+  /** What the model calls of one event cost in total (sum of its {@code llm.call} rows). */
+  public java.math.BigDecimal modelCost(String tenant, String eventId) {
+    return repository.modelCost(tenant, eventId);
+  }
+
   public List<AuditEntry> find(AuditQuery query) {
     return repository.find(query);
   }
