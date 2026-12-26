@@ -27,8 +27,8 @@ public class ConversationRepository {
   public void ensure(String tenant, String fromE164, Instant now) {
     jdbc.sql(
             """
-            insert into conversation (tenant, from_e164, last_seq, handover_open, created_at, updated_at)
-            select :tenant, :from, 0, false, :now, :now
+            insert into conversation (tenant, from_e164, last_seq, created_at, updated_at)
+            select :tenant, :from, 0, :now, :now
             where not exists (select 1 from conversation where tenant = :tenant and from_e164 = :from)
             on conflict (tenant, from_e164) do nothing
             """)

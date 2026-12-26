@@ -27,4 +27,14 @@ public class ScopeService {
         orders.findByCustomer(tenant, phoneE164),
         policies.inForce(tenant, at).orElse(null));
   }
+
+  /**
+   * The current row of one order in an already loaded scope (U5: the re-read after a conditional
+   * update changed nothing). Read by tenant and the customer's own phone, never by id alone.
+   */
+  public java.util.Optional<com.orderdesk.orders.Order> reloadOrder(CustomerScope scope, String orderId) {
+    return orders.findByCustomer(scope.tenant(), scope.phoneE164()).stream()
+        .filter(o -> o.orderId().equals(orderId))
+        .findFirst();
+  }
 }

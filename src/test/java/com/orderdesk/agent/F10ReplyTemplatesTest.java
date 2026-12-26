@@ -29,12 +29,15 @@ class F10ReplyTemplatesTest {
       for (ReplyLanguage language : ReplyLanguage.values()) {
         List<Fact> kindFacts = kind == ReplyKind.POLICY_ANSWER ? policy
             : kind == ReplyKind.NEEDS_INFO ? List.of(new Fact("orderChoice", Map.of("orderIds", "ORD-2001"), List.of()))
-            : List.of();
+            : F14ActionRepliesTest.sampleFacts(kind, scope);
         ReplyFacts f = facts(kind, language, scope, kindFacts);
         String text = templates.render(f);
         assertThat(text).as(kind + "/" + language).isNotBlank().doesNotContain("{").doesNotContain("}");
         GuardResult r = guard.check(text, f, scope);
-        assertThat(r.passed()).as(kind + "/" + language + " " + r.failures() + ": " + text).isTrue();
+        // A template-only kind may say what code did ("cancelled"); every other check still applies.
+        List<String> failures = r.failures().stream()
+            .filter(failure -> !(kind.templateOnly() && failure.startsWith("ACTION_CLAIM"))).toList();
+        assertThat(failures).as(kind + "/" + language + ": " + text).isEmpty();
         if (language == ReplyLanguage.BN) {
           assertThat(LanguageDetector.bengaliShare(text)).as(kind + " BN script").isGreaterThanOrEqualTo(0.5);
         }

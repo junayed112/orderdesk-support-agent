@@ -21,6 +21,7 @@ public class ReplyTemplates {
 
   private final JsonNode kinds;
   private final JsonNode factSentences;
+  private final JsonNode statuses;
   private final int personReplyHours;
 
   public ReplyTemplates(int personReplyHours) {
@@ -32,6 +33,7 @@ public class ReplyTemplates {
       JsonNode root = new ObjectMapper().readTree(in);
       this.kinds = root.path("kinds");
       this.factSentences = root.path("facts");
+      this.statuses = root.path("statuses");
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -44,6 +46,26 @@ public class ReplyTemplates {
     values.put("orderRef", facts.orderId() == null ? "" : " (" + facts.orderId() + ")");
     values.put("orderIds", param(facts, "orderChoice", "orderIds"));
     String kind = facts.kind().name();
+    // U5: action facts fill their own placeholders ({item}, {address}, {status}, {reason}).
+    String variant = null;
+    for (Fact f : facts.facts()) {
+      f.params().forEach(values::putIfAbsent);
+      if (variant == null && (f.params().containsKey("status") || f.params().containsKey("reason"))) {
+        variant = f.params().getOrDefault("status", f.params().get("reason"));
+      }
+    }
+    if (values.containsKey("status")) {
+      values.put("statusText", statuses.path(values.get("status")).path(language).asText(values.get("status")));
+    }
+    if (variant != null && kinds.path(kind + "." + variant).path(language).isTextual()) {
+      kind = kind + "." + variant;
+    }
+    if (facts.kind() == ReplyKind.ADDRESS_CHANGED && !values.containsKey("address")) {
+      kind = "ADDRESS_CHANGED.NO_ADDRESS"; // the address was withheld by the guard (code review U5 #5)
+    }
+    if (facts.kind() == ReplyKind.ORDER_STATUS) {
+      values.put("facts", factSentences(facts.facts(), language));
+    }
     if (facts.kind() == ReplyKind.POLICY_ANSWER) {
       String sentences = factSentences(facts.facts(), language);
       if (sentences.isEmpty()) {

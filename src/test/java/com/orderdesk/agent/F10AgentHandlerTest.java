@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
  */
 class F10AgentHandlerTest {
 
-  private final AgentHandler handler = new AgentHandler();
+  // No customer action applies (U5's CustomerActions answers empty): the U4 reply kinds stay as they were.
+  private final AgentHandler handler = new AgentHandler(context -> java.util.Optional.empty());
   private static final Instant NOW = Instant.parse("2026-12-21T04:00:00Z");
 
   private static Understanding understanding(ReplyLanguage language, Intent intent, String orderId) {

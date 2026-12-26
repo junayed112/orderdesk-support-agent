@@ -85,6 +85,9 @@ orderdesk:
     person-reply-hours: 2
     max-tokens-intent: 400
     max-tokens-reply: 500
+  # U5 / F14
+  handover:
+    admin-list-limit: ${HANDOVER_ADMIN_LIST_LIMIT:200}
 
 resilience4j:
   circuitbreaker:

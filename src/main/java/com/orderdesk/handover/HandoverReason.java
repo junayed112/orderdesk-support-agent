@@ -1,0 +1,13 @@
+package com.orderdesk.handover;
+
+/** Why a person takes over (F14). The first reason opens the handover; later ones become notes. */
+public enum HandoverReason {
+  CUSTOMER_ASKED,
+  LOW_CONFIDENCE,
+  UNDECIDED_ORDER,
+  POLICY_NOT_COVERED,
+  LATE_MESSAGE,
+  MODEL_DOWN,
+  /** Not opened in U5: a failed reply check already sends a safe template (U5 Q3, U7). */
+  GUARD_FAILED
+}

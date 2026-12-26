@@ -7,5 +7,6 @@ public enum SubjectType {
   REFUND,
   APPROVAL,
   POLICY,
-  IMPORT
+  IMPORT,
+  HANDOVER
 }

@@ -1,5 +1,5 @@
 {
-  "_comment": "F10 reply templates: used when no model is available or a model reply fails ReplyGuard. Placeholders: {orderRef} ' (ORD-…)' or empty, {hours} person-reply hours, {facts} policy fact sentences, {orderIds} the customer's own order ids.",
+  "_comment": "F10 reply templates: used when no model is available or a model reply fails ReplyGuard. Placeholders: {orderRef} ' (ORD-…)' or empty, {hours} person-reply hours, {facts} policy fact sentences, {orderIds} the customer's own order ids. U5: kinds may have variants KIND.<status|reason>; statuses gives {statusText}; fact params fill {item}, {address}.",
   "kinds": {
     "POLICY_ANSWER": {
       "EN": "{facts}",
@@ -50,6 +50,71 @@
       "EN": "Thanks for your message. A person will reply here within {hours} working hours.",
       "BANGLISH": "Apnar message er jonno dhonnobad. Ekjon manush {hours} working ghontar moddhe ekhane reply korben.",
       "BN": "আপনার বার্তার জন্য ধন্যবাদ। একজন প্রতিনিধি {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "ORDER_STATUS": {
+      "EN": "Your order{orderRef} for {item} is {statusText}. {facts}",
+      "BANGLISH": "Apnar {item} er order{orderRef} ekhon {statusText}. {facts}",
+      "BN": "আপনার {item} অর্ডারটির{orderRef} বর্তমান অবস্থা: {statusText}। {facts}"
+    },
+    "ORDER_UNCONFIRMED": {
+      "EN": "We can't confirm the details of your order{orderRef} yet. A person will check it and reply here within {hours} working hours.",
+      "BANGLISH": "Apnar order{orderRef} er tottho ekhono nishchit kora jacche na. Ekjon manush dekhe {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "আপনার অর্ডারের{orderRef} তথ্য এখনো নিশ্চিত করা যাচ্ছে না। একজন প্রতিনিধি দেখে {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "CANCEL_DONE": {
+      "EN": "Your order{orderRef} is cancelled. Nothing more is needed from you.",
+      "BANGLISH": "Apnar order{orderRef} cancel kora hoyeche. Apnake ar kichu korte hobe na.",
+      "BN": "আপনার অর্ডারটি{orderRef} বাতিল করা হয়েছে। আপনাকে আর কিছু করতে হবে না।"
+    },
+    "CANCEL_REFUSED": {
+      "EN": "Your order{orderRef} can't be cancelled at its current status ({statusText}).",
+      "BANGLISH": "Apnar order{orderRef} er ekhonkar obosthay ({statusText}) cancel kora jabe na.",
+      "BN": "আপনার অর্ডারটি{orderRef} বর্তমান অবস্থায় ({statusText}) বাতিল করা যাবে না।"
+    },
+    "CANCEL_REFUSED.SHIPPED": {
+      "EN": "Your order{orderRef} is already shipped, so it can't be cancelled now. You can refuse the delivery or request a return.",
+      "BANGLISH": "Apnar order{orderRef} already ship hoye geche, tai ekhon cancel kora jabe na. Apni delivery nite oshikar korte paren ba return request korte paren.",
+      "BN": "আপনার অর্ডারটি{orderRef} ইতিমধ্যে পাঠানো হয়েছে, তাই এখন বাতিল করা যাবে না। আপনি ডেলিভারি নিতে অস্বীকার করতে পারেন বা ফেরতের অনুরোধ করতে পারেন।"
+    },
+    "CANCEL_REFUSED.DELIVERED": {
+      "EN": "Your order{orderRef} is already delivered, so it can't be cancelled. You can request a return instead.",
+      "BANGLISH": "Apnar order{orderRef} already delivery hoye geche, tai cancel kora jabe na. Tar bodole return request korte paren.",
+      "BN": "আপনার অর্ডারটি{orderRef} ইতিমধ্যে ডেলিভারি হয়ে গেছে, তাই বাতিল করা যাবে না। এর বদলে ফেরতের অনুরোধ করতে পারেন।"
+    },
+    "ADDRESS_CHANGED": {
+      "EN": "Done: the delivery address of your order{orderRef} is now {address}.",
+      "BANGLISH": "Hoye geche: apnar order{orderRef} er notun delivery address ekhon {address}.",
+      "BN": "সম্পন্ন হয়েছে: আপনার অর্ডারের{orderRef} নতুন ডেলিভারি ঠিকানা এখন {address}। কোনো ভুল থাকলে অনুগ্রহ করে আমাদের জানাবেন।"
+    },
+    "ADDRESS_REFUSED": {
+      "EN": "The delivery address of your order{orderRef} can only be changed before shipping, and this order is already {statusText}.",
+      "BANGLISH": "Order{orderRef} er delivery address shudhu ship howar age bodlano jay, ar ei order ta already {statusText}.",
+      "BN": "অর্ডারের{orderRef} ডেলিভারি ঠিকানা শুধু পাঠানোর আগে বদলানো যায়, আর এই অর্ডারটি ইতিমধ্যে {statusText}।"
+    },
+    "ADDRESS_NEEDED": {
+      "EN": "Please send the full new delivery address for your order{orderRef} in one message.",
+      "BANGLISH": "Order{orderRef} er notun puro delivery address ta ek message e pathan.",
+      "BN": "অনুগ্রহ করে অর্ডারের{orderRef} নতুন পুরো ডেলিভারি ঠিকানাটি একটি বার্তায় পাঠান।"
+    },
+    "HANDOVER_OPENED": {
+      "EN": "Thanks, we have your request{orderRef}. A person will look at it and reply here within {hours} working hours.",
+      "BANGLISH": "Dhonnobad, apnar request{orderRef} peyechi. Ekjon manush dekhe {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "ধন্যবাদ, আপনার অনুরোধটি{orderRef} পেয়েছি। একজন প্রতিনিধি দেখে {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "HANDOVER_OPENED.CUSTOMER_ASKED": {
+      "EN": "Sorry for the trouble. A person will take over this conversation and reply here within {hours} working hours.",
+      "BANGLISH": "Jhamelar jonno dukkhito. Ekjon manush ei conversation ta dekhben ebong {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "অসুবিধার জন্য দুঃখিত। একজন প্রতিনিধি এই কথোপকথনটি দেখবেন এবং {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "HANDOVER_ALREADY_OPEN": {
+      "EN": "Sorry for the wait. A person is already looking at your conversation and will reply here within {hours} working hours.",
+      "BANGLISH": "Opekkhar jonno dukkhito. Ekjon manush already apnar conversation ta dekhchen, {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "অপেক্ষার জন্য দুঃখিত। একজন প্রতিনিধি ইতিমধ্যে আপনার কথোপকথনটি দেখছেন, {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
+    "ADDRESS_CHANGED.NO_ADDRESS": {
+      "EN": "Done: the delivery address of your order{orderRef} is updated to the one you sent.",
+      "BANGLISH": "Hoye geche: apnar order{orderRef} er delivery address apnar pathano notun address e update kora hoyeche.",
+      "BN": "সম্পন্ন হয়েছে: আপনার অর্ডারের{orderRef} ডেলিভারি ঠিকানা আপনার পাঠানো নতুন ঠিকানায় বদলানো হয়েছে।"
     }
   },
   "facts": {
@@ -132,6 +197,33 @@
       "EN": "Delivery: {text}",
       "BANGLISH": "Delivery: {text}",
       "BN": "ডেলিভারি: {text}"
+    }
+  },
+  "statuses": {
+    "PLACED": {
+      "EN": "placed and not yet shipped",
+      "BANGLISH": "place kora hoyeche, ekhono ship hoyni",
+      "BN": "অর্ডার নেওয়া হয়েছে, এখনো পাঠানো হয়নি"
+    },
+    "PACKED": {
+      "EN": "packed and waiting to be shipped",
+      "BANGLISH": "pack kora hoyeche, ship er opekkhay",
+      "BN": "প্যাক করা হয়েছে, পাঠানোর অপেক্ষায়"
+    },
+    "SHIPPED": {
+      "EN": "shipped and on its way",
+      "BANGLISH": "ship hoyeche, pothe ache",
+      "BN": "পাঠানো হয়েছে, পথে আছে"
+    },
+    "DELIVERED": {
+      "EN": "delivered",
+      "BANGLISH": "delivery hoye geche",
+      "BN": "ডেলিভারি হয়ে গেছে"
+    },
+    "CANCELLED": {
+      "EN": "cancelled",
+      "BANGLISH": "cancel kora hoyeche",
+      "BN": "বাতিল করা হয়েছে"
     }
   }
 }

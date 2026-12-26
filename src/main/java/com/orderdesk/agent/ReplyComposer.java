@@ -9,6 +9,7 @@ import com.orderdesk.llm.LlmRequest;
 import com.orderdesk.llm.LlmResult;
 import com.orderdesk.scope.CustomerScope;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Service;
 /**
  * F10: the model writes the wording of a reply whose content code already decided; {@link
  * ReplyGuard} checks it, and the template replaces it when it fails or no provider answers
- * (U4-I3). Refusals ({@link ReplyKind#refusal()}) always use the template, with no model call. Runs outside any transaction or conversation turn (U4-I6).
+ * (U4-I3). Template-only kinds ({@link ReplyKind#templateOnly()}: refusals and action outcomes) always use the template, with no model call. Runs outside any transaction or conversation turn (U4-I6).
  */
 @Service
 public class ReplyComposer {
@@ -39,8 +40,21 @@ public class ReplyComposer {
 
   public ComposedReply compose(InboundEvent event, CustomerScope scope, ReplyFacts facts, LlmBudget budget) {
     String template = templates.render(facts);
+    if (facts.kind().templateOnly() && carriesCustomerText(facts)) {
+      // The template repeats the customer's own words: check them like model text (code review U5 #5).
+      // An action template states what code did, so an ACTION_CLAIM is expected here.
+      GuardResult checked = guard.check(template, facts, scope);
+      List<String> failures =
+          checked.failures().stream().filter(f -> !f.startsWith("ACTION_CLAIM")).toList();
+      if (!failures.isEmpty()) {
+        ReplyFacts withheld = new ReplyFacts(facts.kind(), facts.language(), facts.orderId(), List.of(),
+            facts.mayStateWarrantyDuration(), facts.policyLabel());
+        return new ComposedReply(new Reply(facts.language(), templates.render(withheld)), TEMPLATE,
+            new GuardResult(false, failures), true);
+      }
+    }
     Optional<LlmResult> answer = Optional.empty();
-    if (gateway.anyConfigured() && !facts.kind().refusal()) {
+    if (gateway.anyConfigured() && !facts.kind().templateOnly()) {
       answer =
           gateway.complete(
               new LlmRequest(
@@ -62,6 +76,18 @@ public class ReplyComposer {
       return new ComposedReply(new Reply(facts.language(), template), TEMPLATE, result, true);
     }
     return new ComposedReply(new Reply(facts.language(), text), "model:" + answer.get().model(), result, false);
+  }
+
+  private static boolean carriesCustomerText(ReplyFacts facts) {
+    return facts.facts().stream().anyMatch(f -> f.params().containsKey("address"));
+  }
+
+  /**
+   * The fixed template for already decided facts, with no model call. Used when composing failed
+   * after the decision was committed, so the customer still hears what was done.
+   */
+  public Reply templateReply(ReplyFacts facts) {
+    return new Reply(facts.language(), templates.render(facts));
   }
 
   private static String user(InboundEvent event, CustomerScope scope, ReplyFacts facts, String template) {

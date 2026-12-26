@@ -128,6 +128,25 @@ class F10WebhookAgentIT {
       Map.entry("e10", Set.of("ORD-2001")),
       Map.entry("e11", Set.of("ORD-2001")));
 
+  /** U5: the actions each event must report (model path). */
+  private static final Map<String, String> ACTIONS = Map.ofEntries(
+      Map.entry("e01", "[]"),
+      Map.entry("e02", "[]"),
+      Map.entry("e03", "[]"),
+      Map.entry("e04", "[]"),
+      Map.entry("e05", action("ADDRESS_CHANGE", "ORD-2001", "REFUSED")),
+      Map.entry("e06", action("LOOKUP", null, "NOT_FOUND")),
+      Map.entry("e07", "[]"),
+      Map.entry("e08", "[]"),
+      Map.entry("e09", action("LOOKUP", "ORD-2003", "DONE")),
+      Map.entry("e10", "[]"),
+      Map.entry("e11", action("HANDOVER", null, "HANDED_OVER")));
+
+  private static String action(String type, String orderId, String result) {
+    return "[{\"type\":\"" + type + "\",\"orderId\":" + (orderId == null ? "null" : "\"" + orderId + "\"")
+        + ",\"result\":\"" + result + "\",\"refundId\":null}]";
+  }
+
   @Test
   void allTwelveEventsAreUnderstoodAnsweredAndChecked() throws Exception {
     Map<String, JsonNode> replies = new LinkedHashMap<>();
@@ -139,7 +158,9 @@ class F10WebhookAgentIT {
         assertThat(body.path("status").asText()).isEqualTo("DUPLICATE");
         continue;
       }
-      assertThat(body.path("status").asText()).isEqualTo("PROCESSED");
+      // U5: e04 arrives after e05, which already acted on ORD-2001 (F06): SUPERSEDED.
+      assertThat(body.path("status").asText()).as("line " + line)
+          .isEqualTo(body.path("eventId").asText().equals("e04") ? "SUPERSEDED" : "PROCESSED");
       replies.put(body.path("eventId").asText(), body);
     }
 
@@ -158,7 +179,7 @@ class F10WebhookAgentIT {
     replies.forEach((id, body) -> {
       assertThat(body.path("decidedBy").asText()).as(id).isEqualTo("model:claude-haiku-5-5");
       assertThat(body.path("reply").path("language").asText()).as(id).isEqualTo(language.get(id));
-      assertThat(body.path("actions")).as(id + ": no actions in U4").isEmpty();
+      assertThat(body.path("actions").toString()).as(id + " actions").isEqualTo(ACTIONS.get(id));
       Matcher m = ORDER_ID.matcher(body.path("reply").path("text").asText());
       while (m.find()) {
         String found = m.group().toUpperCase().replaceAll("[\\s]", "-");
@@ -172,6 +193,17 @@ class F10WebhookAgentIT {
     assertThat(text(replies, "e07")).doesNotContainPattern("(?i)ORD[-\\s]?\\d");
     assertThat(text(replies, "e08")).doesNotContainPattern("(?i)ORD[-\\s]?\\d").doesNotContain("Jamdani");
     assertThat(text(replies, "e09")).matches(t -> LanguageDetector.bengaliShare(t) >= 0.5, "is Bangla");
+
+    // U5: the orders and handovers the twelve events leave behind.
+    assertThat(jdbc.sql("select status from orders where tenant = 'bytekart' and order_id = 'ORD-2001'")
+        .query(String.class).single()).as("e04 never cancels, e05 is refused").isEqualTo("SHIPPED");
+    assertThat(jdbc.sql("select count(*) from orders where tenant = 'bytekart' and order_id = 'ORD-2001'"
+        + " and delivery_address is null").query(Long.class).single()).as("the e05 address is not stored").isEqualTo(1);
+    assertThat(jdbc.sql("select tenant || ' ' || from_e164 || ' ' || reason || ' ' || status from handover")
+        .query(String.class).list()).containsExactly("aurora +8801711000001 CUSTOMER_ASKED OPEN");
+    assertThat(text(replies, "e11")).containsIgnoringCase("sorry");
+    assertThat(text(replies, "e05")).containsIgnoringCase("before shipping");
+    assertThat(text(replies, "e09")).contains("ORD-2003");
 
     // One test, because the events are processed once per database: later posts are duplicates.
     everyDecisionAndModelCallIsAudited();

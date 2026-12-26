@@ -317,15 +317,55 @@ public class ConversationService {
    */
   public Optional<WebhookResponse> failSafe(InboundEvent e, UUID token, RuntimeException cause) {
     return tx.execute(status -> {
-      WebhookResponse response =
-          new WebhookResponse(
-              e.eventId(),
-              EventStatus.FAILED_SAFE,
-              new Reply(ReplyLanguage.EN, properties.safeFailureText()),
-              List.of(),
-              "system:safe-failure",
-              null,
-              MDC.get(TraceIdFilter.MDC_KEY));
+      inbox.lockEvent(e.tenant(), e.eventId());
+      Optional<InboxRepository.StoredEvent> row = inbox.findForUpdate(e.tenant(), e.eventId());
+      StoredDecision decision =
+          row.filter(r -> token.equals(r.leaseToken()))
+              .map(InboxRepository.StoredEvent::decision)
+              .map(this::readDecisionQuietly)
+              .orElse(null);
+      WebhookResponse response;
+      Arrival arrival = null;
+      EventStatus outcome = EventStatus.FAILED_SAFE;
+      Map<String, Object> output = new LinkedHashMap<>();
+      if (decision != null) {
+        // The decision (and any order change or handover) is already committed: tell the customer
+        // what was done, never "nothing happened" (code review U5 #1).
+        HandlerResult result = decision.result();
+        Reply reply;
+        try {
+          reply = composer.templateReply(result.facts());
+        } catch (RuntimeException templateError) {
+          reply = new Reply(result.facts().language(), properties.safeFailureText());
+        }
+        arrival = decision.arrival();
+        outcome = result.status();
+        response =
+            new WebhookResponse(
+                e.eventId(),
+                result.status(),
+                reply,
+                result.actions(),
+                result.decidedBy(),
+                result.facts().policyLabel(),
+                MDC.get(TraceIdFilter.MDC_KEY));
+        output.put("status", result.status().name());
+        output.put("fromDecision", true);
+        output.put("actions", result.actions().size());
+      } else {
+        response =
+            new WebhookResponse(
+                e.eventId(),
+                EventStatus.FAILED_SAFE,
+                new Reply(ReplyLanguage.EN, properties.safeFailureText()),
+                List.of(),
+                "system:safe-failure",
+                null,
+                MDC.get(TraceIdFilter.MDC_KEY));
+        output.put("status", EventStatus.FAILED_SAFE.name());
+        output.put("fromDecision", false);
+      }
+      output.put("error", cause.getClass().getSimpleName());
       audit.record(
           new AuditDraft(
               e.tenant(),
@@ -335,29 +375,28 @@ public class ConversationService {
               SubjectType.EVENT,
               e.eventId(),
               Map.of("eventIds", List.of(e.eventId()), "seq", e.seq()),
-              Map.of(
-                  "status",
-                  EventStatus.FAILED_SAFE.name(),
-                  "error",
-                  cause.getClass().getSimpleName()),
-              null,
+              output,
+              decision == null ? null : decision.result().facts().policyLabel(),
               null,
               null,
               null));
       if (!inbox.complete(
-          e.tenant(),
-          e.eventId(),
-          token,
-          null,
-          EventStatus.FAILED_SAFE,
-          write(response),
-          clock.instant())) {
+          e.tenant(), e.eventId(), token, arrival, outcome, write(response), clock.instant())) {
         status.setRollbackOnly();
         return Optional.<WebhookResponse>empty();
       }
       return Optional.of(response);
     });
   }
+
+  private StoredDecision readDecisionQuietly(String stored) {
+    try {
+      return readDecision(stored);
+    } catch (RuntimeException unreadable) {
+      return null;
+    }
+  }
+
 
   private static void sleep() {
     try {
