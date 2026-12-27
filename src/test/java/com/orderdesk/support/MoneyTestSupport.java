@@ -65,6 +65,20 @@ public abstract class MoneyTestSupport {
   void resetStubsAndBreakers() {
     ModelStubs.SERVER.resetAll();
     circuitBreakers.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
+    parkRefundsOfEarlierTests();
+  }
+
+  /**
+   * The subclasses of a base share one database, and a round claims at most a few refunds. Refunds
+   * that earlier tests left due were claimed instead of the test's own, depending on the class order
+   * (on the Linux CI runner: F18RecoveryRunnerIT, expected SUCCEEDED, was APPROVED). Each test starts
+   * with nothing else due and no expired lease to recover.
+   */
+  private void parkRefundsOfEarlierTests() {
+    jdbc.sql("update refund set next_attempt_at = timestamptz '9999-01-01 00:00:00+00',"
+            + " lease_until = case when state = 'SENDING' then timestamptz '9999-01-01 00:00:00+00' else lease_until end"
+            + " where state in ('APPROVED', 'SENDING')")
+        .update();
   }
 
   // --- webhook -------------------------------------------------------------------------------

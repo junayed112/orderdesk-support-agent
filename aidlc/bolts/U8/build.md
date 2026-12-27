@@ -276,3 +276,30 @@ The fourth `/code-review` found 1 important problem: with both `image:` and `bui
   - images `local/orderdesk-app:u8check` and `local/orderdesk-payments:d2b55b729164af65`;
   - **a local image tagged `ghcr.io/junayed112/orderdesk-app:latest-good`**, built by the timed run. While it exists, `docker compose up -d` on this machine uses it instead of pulling the real release. Remove it with `docker compose -p orderdesk-readme rm` and then `docker image rm ghcr.io/junayed112/orderdesk-app:latest-good`.
 - **Still open, carried forward:** U7 review #2 (an outage alone fails refunds after about a minute); the unexplained single 5xx in load run 2; `spotless:check` on U1 files (Q15).
+
+## Fix after finish (2026-12-28): `put-secrets.sh` on Windows
+
+On Windows, Git Bash rewrote `/orderdesk/prod/<NAME>` into a Windows path before `aws.exe` saw it. So `exists` always failed (`ParameterNotFound`), and every run of `put-secrets.ps1` generated new `DB_PASSWORD` / `DB_APP_PASSWORD`. SSM showed both at version 2 after the user's second run. It did no harm here, because no database existed before the first deploy. After that deploy, another run would have broken the app: the volume keeps its first password.
+
+**Fix:** `export MSYS_NO_PATHCONV=1` in the script (a no-op on Linux).
+
+**Verified:** with the fix, `exists` finds all 4 existing parameters and reports a made-up one as missing; shellcheck is clean. The dry runs and self-tests never call `aws`, which is why they missed it. It is the same family of mistake as the `/tmp` path fix (mistake 10).
+
+## Fix after finish (2026-12-28): the first release failed on the CI runner
+
+The first `release` run (and `ci` on `dev_junayed`) failed in `test`. It was reproduced from a fresh clone of `main` in a Linux container: 621 run, 1 failure, `F18RecoveryRunnerIT.aRefundTheProviderNeverSawIsQueuedAgainAndPaidOnce:66` (expected `SUCCEEDED`, was `APPROVED`).
+
+**Cause:**
+- The `StubbedPaymentsTest` subclasses share one PostgreSQL.
+- Refunds that other classes left due (log: `aurora/ORD-1043`, `ORD-1004`, `bytekart/ORD-1053`, `aurora/ORD-1055`) were claimed by `runOnce()`, which takes at most 4 a round, instead of the test's own `ORD-1018`.
+- The Linux class order put those leftovers first; on Windows they never were. This is the shared-database mistake again (U4, and U8's script ITs).
+- My first guess, the background poller racing the test, was wrong: with the pollers off it still failed.
+
+**Fix (tests only):**
+- `MoneyTestSupport` parks every APPROVED/SENDING refund of earlier tests before each test (`next_attempt_at` and SENDING leases moved to the year 9999).
+- `StubbedPaymentsTest` also switches off the scheduled outbox and recovery, since its tests drive both themselves.
+
+**Verified:**
+- Linux from a fresh clone with the fix: `F18RecoveryRunnerIT` 4/4. One `F17OutboxRealMockIT` error was a connect timeout to the mock through my nested-Docker routing (`host.docker.internal`); the same class passed in the first Linux run and on CI.
+- Windows: the whole suite; result below.
+- **Windows:** `.\mvnw.cmd -B test`: Tests run: 621, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS.
