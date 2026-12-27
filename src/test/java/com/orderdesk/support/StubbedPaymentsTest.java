@@ -36,6 +36,10 @@ public abstract class StubbedPaymentsTest extends MoneyTestSupport {
     registry.add("orderdesk.payments.base-url", () -> ModelStubs.SERVER.baseUrl() + "/pay");
     registry.add("orderdesk.payments.read-timeout", () -> "1s");
     registry.add("orderdesk.outbox.max-attempts", () -> "3");
+    // Tests drive the outbox (runOnce) and recovery (sweep) themselves; no background poller may
+    // claim a refund before the test has set its stubs.
+    registry.add("orderdesk.outbox.enabled", () -> "false");
+    registry.add("orderdesk.recovery.enabled", () -> "false");
     approvers(registry);
   }
 

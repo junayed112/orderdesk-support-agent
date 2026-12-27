@@ -13,6 +13,9 @@
 #   ANTHROPIC_API_KEY, SECONDARY_API_KEY, SECONDARY_BASE_URL, SECONDARY_MODEL: skipped (optional).
 # Values go to the AWS CLI through a temporary file (mode 600), never on the command line.
 set -euo pipefail
+# Git Bash rewrites /orderdesk/prod/... into a Windows path before aws.exe sees it, so the "exists"
+# check never matched and every run made new database passwords. No-op on Linux.
+export MSYS_NO_PATHCONV=1
 
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
