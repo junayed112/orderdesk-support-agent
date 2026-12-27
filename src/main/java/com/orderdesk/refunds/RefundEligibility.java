@@ -47,7 +47,7 @@ public final class RefundEligibility {
     if (reason == Reason.LATE_DELIVERY) {
       return Eligibility.of(RefundVerdict.NOT_COVERED);
     }
-    return changeOfMind(order, rules, now, zone);
+    return changeOfMind(order, rules, reason, now, zone);
   }
 
   private static Eligibility damaged(Order order, DamagedRefund rule, Instant now, ZoneId zone) {
@@ -65,9 +65,13 @@ public final class RefundEligibility {
     return new Eligibility(RefundVerdict.ELIGIBLE, evidence);
   }
 
-  private static Eligibility changeOfMind(Order order, PolicyRules rules, Instant now, ZoneId zone) {
+  private static Eligibility changeOfMind(Order order, PolicyRules rules, Reason reason, Instant now, ZoneId zone) {
     if (Boolean.FALSE.equals(rules.foodReturnsAllowed())) {
-      return Eligibility.of(RefundVerdict.REFUSED);
+      // Code review U8 #9: refused only on an explicit change of mind. OTHER or no reason may be
+      // spoilt or expired food, so a person decides; never refuse on a guessed reason (invariant 7).
+      return reason == Reason.CHANGE_OF_MIND
+          ? Eligibility.of(RefundVerdict.REFUSED)
+          : Eligibility.of(RefundVerdict.NOT_COVERED);
     }
     Integer days = saleItem(order, rules) && rules.saleItemReturnWindowDays() != null
         ? rules.saleItemReturnWindowDays()

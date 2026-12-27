@@ -25,6 +25,18 @@ class F15PartialAmountTest {
     assertThat(PartialAmount.asked("৫০০ টাকা ফেরত চাই", 6800)).isTrue();
   }
 
+  /** Code review U8 #3: a digit next to the money word is not a word boundary, and still counts. */
+  @Test
+  void aNumberTouchingTheMoneyWordIsStillAnAmount() {
+    assertThat(PartialAmount.asked("please refund 500tk only", 1800)).isTrue();
+    assertThat(PartialAmount.asked("tk500 ferot din", 1800)).isTrue();
+    assertThat(PartialAmount.asked("BDT500 back please", 1800)).isTrue();
+    assertThat(PartialAmount.asked("500taka ferot chai", 1800)).isTrue();
+    assertThat(PartialAmount.asked("Tk.500 only", 1800)).isTrue();
+    assertThat(PartialAmount.asked("refund 1800tk", 1800)).isFalse();
+    assertThat(PartialAmount.asked("ORD-2001 refund, 3 days old, no stock", 1800)).isFalse();
+  }
+
   @Test
   void numbersThatAreNotMoneyDoNotCount() {
     assertThat(PartialAmount.asked("ORD-2001 arrived 2 days late, refund please", 6800)).isFalse();

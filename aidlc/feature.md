@@ -48,7 +48,7 @@ Each unit depends on the ones before it. U1 depends on nothing. Bonus units (B1 
 | F19 | Safe failure | When the model, the database or a tool is slow, down or wrong, the customer gets a safe reply that says what happens next. |
 | F20 | Evaluation | At least 25 cases, including attacks, report pass rate, cost and latency per message, and what fails. |
 | F21 | Load test | 50 concurrent messages, with duplicates and two approvers clicking at once, cause no double action. |
-| F22 | Infrastructure as code | Terraform creates the cloud environment and the service runs at a public URL. |
+| F22 | Infrastructure as code | Terraform creates the AWS environment (one EC2 running Docker Compose) and the service runs at a public URL. |
 | F23 | CI gate and rollback | CI runs tests and the evaluation, blocks a failing release, and can roll back to the last good version. |
 | F24 | README and local run | A newcomer runs the whole system from the README in under 10 minutes. |
 
@@ -307,8 +307,8 @@ Features are built in unit order (see the table above), so F04 is built in U1, b
 ### F22: Infrastructure as code
 - **Who uses it**: Developer deploying; the evaluator opening the live URL.
 - **Inputs**: `infra/terraform/` (`terraform init && terraform apply`), variables in `terraform.tfvars` (not committed; `terraform.tfvars.example` is).
-- **Default target** (confirm in `/bolt-plan U8`): one Google Cloud always-free `e2-micro` VM, firewall for 80/443, and a startup script running `docker compose` with the app image (from GHCR), PostgreSQL with a persistent disk, and `mock_payments.py`, behind Caddy for HTTPS. Reason: the payment mock keeps its state in memory and the outbox worker must run all the time, so scale-to-zero platforms are a poor fit. Keep the JVM small (`-Xmx256m`).
-- **Failure the class must see**: `terraform plan` on a clean checkout shows no secrets in code. Secrets come from variables or Secret Manager. Health fails (`503`) if the DB is missing.
+- **Target** (decided 2026-12-27): AWS, region `ap-south-1` (Mumbai, closest to the customers), paid from the account's USD 100 credit (about USD 22 a month). Terraform creates one EC2 `t3.small` (2 vCPU, 2 GB RAM) with a 20 GB gp3 root disk, an Elastic IP, a security group (80/443 open; SSH only from the operator's IP), and an AWS Budgets alert. A user-data script installs Docker, adds a 1 GB swap file and runs Docker Compose: the app image (from GHCR, tagged with the git SHA), PostgreSQL with its data on the disk, and `mock_payments.py`, behind Caddy for HTTPS. Reason: the payment mock keeps its state in memory and the outbox worker must run all the time, so scale-to-zero platforms (Lambda, App Runner, Fargate scaled to zero) are a poor fit. Keep the JVM small (`-Xmx512m`) so the app, PostgreSQL and the mock fit in 2 GB. Only the app is public, through Caddy on 80/443. `mock_payments.py` speaks plain HTTP on the Compose network only (`http://payments:9000`): port 9000 is never opened in the security group and is published, if at all, on `127.0.0.1` only, because the mock has no login and `GET /refunds` lists every brand's refunds. To prove "exactly one refund" on the live server, the operator opens an SSH tunnel (`ssh -L 9000:localhost:9000 <user>@<elastic-ip>`) and runs the existing `load/verify.sh` (or `.ps1`) against `localhost:9000`; no new endpoint.
+- **Failure the class must see**: `terraform plan` on a clean checkout shows no secrets in code. Secrets come from Terraform variables or AWS SSM Parameter Store (`SecureString`), never from committed files. `*.tfstate` is never committed. Health fails (`503`) if the DB is missing.
 - **Outside this feature**: Kubernetes, multi-region.
 - **Folder & Module**: `infra/terraform/*.tf`, `infra/compose/docker-compose.prod.yml`, `Dockerfile` (multi-stage, slim JRE).
 - **Output to verify**: The public URL `GET /health` = `200`, and `events.jsonl` replayed against it.

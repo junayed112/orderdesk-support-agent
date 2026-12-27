@@ -1,0 +1,183 @@
+# U8 / F23: a push to main is tested, evaluated, built, deployed to the EC2 host and smoke-tested.
+#   test -> eval -> image -> deploy -> smoke -> promote (latest-good)
+#                                    \-> rollback (only when the smoke test fails)
+# U8-I3: nothing is deployed unless test and the eval gate passed for this commit.
+# U8-I4: the host restores the previous tag by itself when the new one is not healthy (deploy job
+# red); a healthy release that fails the smoke test is rolled back by the rollback job (run red).
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN, AWS_REGION, INSTANCE_ID, SITE_URL (terraform outputs).
+# Environment "production" secret: SMOKE_WEBHOOK_SECRET (the live WEBHOOK_SECRET). No AWS keys:
+# the deploy role is assumed through GitHub's OIDC token.
+name: release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Unit and integration tests
+        run: ./mvnw -B test
+
+  eval:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Evaluation gate
+        run: ./mvnw -B verify -Peval -Dorderdesk.skipDefaultTests=true
+      - name: Upload the evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            reports/eval-report.md
+            reports/eval-report.json
+
+  image:
+    needs: eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      repo: ${{ steps.tags.outputs.repo }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image names and tags
+        id: tags
+        run: |
+          echo "repo=$(echo "ghcr.io/${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          # U8-I7: the mock's image tag is its file's SHA-256, so it changes only if the file does.
+          echo "payments=$(sha256sum data/mock_payments.py | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: App image (tagged with the commit)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.repo }}/orderdesk-app:${{ github.sha }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
+      - name: Payments image (tagged with the mock's checksum)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/payments.Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.repo }}/orderdesk-payments:${{ steps.tags.outputs.payments }}
+          cache-from: type=gha,scope=payments
+          cache-to: type=gha,mode=max,scope=payments
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy this commit (the host rolls back by itself if it is not healthy)
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: bash scripts/deploy.sh "${{ github.sha }}"
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test the live URL
+        env:
+          WEBHOOK_SECRET: ${{ secrets.SMOKE_WEBHOOK_SECRET }}
+        run: bash scripts/smoke.sh "${{ vars.SITE_URL }}"
+
+  promote:
+    needs: [image, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag this commit latest-good (the README's quick start pulls it)
+        run: |
+          docker buildx imagetools create \
+            -t "${{ needs.image.outputs.repo }}/orderdesk-app:latest-good" \
+            "${{ needs.image.outputs.repo }}/orderdesk-app:${{ github.sha }}"
+
+  rollback:
+    # Only when the new version was live and failed the smoke test. When the deploy itself failed,
+    # the host has already restored the previous tag.
+    needs: [deploy, smoke]
+    if: failure() && needs.smoke.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Restore the previous tag
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: bash scripts/deploy.sh previous
+      - name: Smoke test the restored version
+        env:
+          WEBHOOK_SECRET: ${{ secrets.SMOKE_WEBHOOK_SECRET }}
+          SMOKE_ID: rollback-${{ github.run_id }}
+        run: bash scripts/smoke.sh "${{ vars.SITE_URL }}"
+      - name: Keep the run red
+        run: |
+          echo "Release ${{ github.sha }} failed its smoke test; the previous version is live again."
+          exit 1

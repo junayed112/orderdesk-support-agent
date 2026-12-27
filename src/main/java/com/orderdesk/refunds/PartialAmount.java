@@ -10,9 +10,12 @@ import java.util.regex.Pattern;
 public final class PartialAmount {
 
   private static final String NUMBER = "([\\d০-৯][\\d০-৯,]*)";
-  private static final String WORD = "(?:\\bBDT\\b|\\btk\\b\\.?|\\btaka\\b|৳|টাকা)";
-  private static final Pattern BEFORE = Pattern.compile("(?iu)" + WORD + "\\s*" + NUMBER);
-  private static final Pattern AFTER = Pattern.compile("(?iu)" + NUMBER + "\\s*" + WORD);
+  // Code review U8 #3: no letter on either side, rather than \b, so "500tk", "tk500" and "BDT500"
+  // count (a digit next to a letter is not a word boundary) while "taka" inside a word does not.
+  private static final String WORD = "(?<!\\p{L})(?:BDT|tk\\.?|taka)(?!\\p{L})|৳|টাকা";
+  private static final String MONEY = "(?:" + WORD + ")";
+  private static final Pattern BEFORE = Pattern.compile("(?iu)" + MONEY + "\\s*" + NUMBER);
+  private static final Pattern AFTER = Pattern.compile("(?iu)" + NUMBER + "\\s*" + MONEY);
   private static final int MAX_DIGITS = 9;
 
   private PartialAmount() {}

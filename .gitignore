@@ -22,6 +22,9 @@ infra/terraform/.terraform/
 *.tfstate
 *.tfstate.backup
 terraform.tfvars
+*.tfplan
+infra/terraform/tfplan
+infra/terraform/plan.txt
 
 # Generated reports are committed on purpose; ignore raw run output
 reports/raw/

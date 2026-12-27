@@ -2,10 +2,16 @@ target/
 .git/
 .env
 .env.*
-data/
 docs/
 aidlc/
 reports/
+infra/
 .claude/
 .githooks/
 *.log
+# The client's data pack: only what the images need (U8 Q4). The app image copies orders.csv and
+# policies/; the payments image copies mock_payments.py. Never the incident log or the PR.
+data/
+!data/orders.csv
+!data/policies/
+!data/mock_payments.py

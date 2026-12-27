@@ -247,12 +247,18 @@ public class RefundRepository {
         == 1;
   }
 
-  /** Phone and item of the refund's order, and the language the customer asked in (default EN). */
+  /**
+   * Phone and item of the refund's order, and the language the customer asked in (default EN). Code
+   * review U8 #5: the language comes from the stored decision, which commits with the refund; the
+   * reply ({@code response}) is written only after the reply is composed, often after the payment.
+   */
   public Customer customer(Refund r) {
     return jdbc.sql(
             """
             select o.phone_e164, o.item,
-                   (select e.response -> 'reply' ->> 'language' from inbound_event e
+                   (select coalesce(e.decision -> 'result' -> 'facts' ->> 'language',
+                                    e.response -> 'reply' ->> 'language')
+                      from inbound_event e
                      where e.tenant = o.tenant and e.event_id = :eventId) as language
             from orders o where o.tenant = :tenant and o.order_id = :orderId
             """)

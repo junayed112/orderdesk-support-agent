@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -35,9 +36,16 @@ import org.testcontainers.containers.PostgreSQLContainer;
 class EvalRunnerIT {
 
   private static final PostgreSQLContainer<?> OWN_POSTGRES = Containers.newPostgres();
+  private static final GenericContainer<?> OWN_PAYMENTS = Containers.newPaymentsMock();
 
   static {
     OWN_POSTGRES.start();
+    OWN_PAYMENTS.start();
+  }
+
+  /** This class's own payment mock: refunds stay in its memory, never in another eval class's run. */
+  private static String paymentsUrl() {
+    return "http://" + OWN_PAYMENTS.getHost() + ":" + OWN_PAYMENTS.getMappedPort(9000);
   }
 
   @DynamicPropertySource
@@ -45,7 +53,7 @@ class EvalRunnerIT {
     registry.add("spring.datasource.url", OWN_POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.username", OWN_POSTGRES::getUsername);
     registry.add("spring.datasource.password", OWN_POSTGRES::getPassword);
-    EvalSettings.register(registry);
+    EvalSettings.register(registry, EvalRunnerIT::paymentsUrl);
   }
 
   @Autowired private TestRestTemplate http;
@@ -56,7 +64,7 @@ class EvalRunnerIT {
   void theEvaluationPassesTheGateAndWritesTheReport() throws Exception {
     List<EvalCase> cases = EvalCases.load(Path.of("eval", "cases"));
     List<EvalResult> results =
-        new EvalRunner(new EvalEnvironment(http, jdbc, faults, Containers.paymentsUrl(), ModelStubs.SERVER))
+        new EvalRunner(new EvalEnvironment(http, jdbc, faults, paymentsUrl(), ModelStubs.SERVER))
             .run(cases);
     EvalSummary summary = EvalSummary.of(results);
     EvalGate.Result gate = EvalGate.check(summary);

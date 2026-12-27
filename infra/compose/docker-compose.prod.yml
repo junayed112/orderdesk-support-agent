@@ -1,0 +1,108 @@
+# U8 / F22: production stack on the EC2 host, in /opt/orderdesk (written there by each deploy).
+#   docker compose -f docker-compose.prod.yml up -d
+# /opt/orderdesk/.env (mode 600, written by deploy-on-host.sh from SSM /orderdesk/prod/) holds the
+# secrets and IMAGE_REPO, APP_TAG, PAYMENTS_TAG, SITE_HOST. Nothing secret is in this file.
+#
+# U8-I1: only Caddy publishes ports (80/443). The payment mock is published on 127.0.0.1 only, for
+# the operator's SSH tunnel (ssh -L 9000:localhost:9000); the security group never opens 9000.
+name: orderdesk
+
+services:
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_HOST: ${SITE_HOST:?SITE_HOST is set by deploy-on-host.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  app:
+    image: ${IMAGE_REPO}/orderdesk-app:${APP_TAG}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/orderdesk
+      # The app connects as a role that owns nothing; Flyway migrates as the owner (V11).
+      DB_USER: orderdesk_app
+      DB_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD missing in SSM}
+      SPRING_FLYWAY_USER: orderdesk
+      SPRING_FLYWAY_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD missing in SSM}
+      PAYMENTS_URL: http://payments:9000
+      ORDERS_CSV: /app/data/orders.csv
+      POLICIES_DIR: /app/data/policies
+      # U8-I8: no fault injection in production, whatever SSM holds.
+      FAULTS: ""
+      JAVA_TOOL_OPTIONS: "-Xmx512m -XX:+ExitOnOutOfMemoryError"
+    volumes:
+      - reports:/app/reports
+    healthcheck:
+      # The JRE image has no curl: bash's /dev/tcp asks GET /health and wants HTTP 200.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      db:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+      payments:
+        condition: service_started
+
+  payments:
+    # data/mock_payments.py, unchanged; the tag is the file's SHA-256, so deploys never recreate it
+    # and its in-memory refunds and idempotency keys survive app releases (U8-I7).
+    image: ${IMAGE_REPO}/orderdesk-payments:${PAYMENTS_TAG}
+    restart: unless-stopped
+    environment:
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: orderdesk
+      POSTGRES_USER: orderdesk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD missing in SSM}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderdesk -d orderdesk"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  db-setup:
+    # One-shot, every deploy: creates or updates the orderdesk_app role and its default privileges.
+    image: postgres:16
+    restart: "no"
+    entrypoint: ["sh", "/db-setup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: orderdesk
+      PGUSER: orderdesk
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD missing in SSM}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD missing in SSM}
+    volumes:
+      - ./db-setup.sh:/db-setup.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  reports:
+  caddy_data:
+  caddy_config:

@@ -82,14 +82,32 @@ public class RefundSettlement {
       if (!refunds.markFailed(r, error, now)) {
         return false;
       }
-      record(r, "refund.failed", actorId, Map.of("state", "FAILED", "error", error == null ? "" : error));
+      boolean mayHavePaid = refunds.mayHaveReachedProvider(r);
+      record(r, "refund.failed", actorId, Map.of("state", "FAILED", "error", error == null ? "" : error,
+          "mayHavePaid", mayHavePaid));
       RefundRepository.Customer c = refunds.customer(r);
       conversations.ensure(r.tenant(), c.phoneE164(), now);
       handovers.openOrNote(r.tenant(), c.phoneE164(), HandoverReason.PAYMENT_FAILED, "refund:" + r.id(),
-          "Refund for " + r.orderId() + " could not be paid: " + error, now, r.policyVersion());
+          failedNote(r.orderId(), r.idempotencyKey(), error, mayHavePaid), now, r.policyVersion());
       notifications.send(r, RefundNotifications.DELAYED, now);
       return true;
     }));
+  }
+
+  /**
+   * The handover note of a FAILED refund. Code review U8 #7: when a request may have reached the
+   * provider, the provider may still pay it late, so the person is told to check before paying by
+   * hand; a manual payment then would pay the customer twice (invariant 4).
+   */
+  static String failedNote(String orderId, String idempotencyKey, String error, boolean mayHavePaid) {
+    String note = "Refund for " + orderId + " could not be paid: " + error;
+    if (!mayHavePaid) {
+      return note;
+    }
+    // The warning goes first: notes are cut at 500 characters and the error can be long.
+    return "WARNING: a payment request may have reached the provider and could still be paid. Check"
+        + " GET /refunds for " + orderId + " (idempotency key " + idempotencyKey + ") before paying by hand. "
+        + note;
   }
 
   void record(Refund r, String action, String actorId, Map<String, ?> output) {
