@@ -31,6 +31,6 @@ class F01HealthPaymentsDownIT extends IntegrationTest {
     JsonNode body = json.readTree(response.getBody());
     assertThat(body).isEqualTo(
         json.readTree(
-            "{\"status\":\"degraded\",\"db\":\"connected\",\"payments\":\"unreachable\",\"tenants\":3}"));
+            "{\"status\":\"degraded\",\"db\":\"connected\",\"payments\":\"unreachable\",\"tenants\":3,\"faults\":[]}"));
   }
 }

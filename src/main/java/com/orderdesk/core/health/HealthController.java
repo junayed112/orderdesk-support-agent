@@ -1,5 +1,6 @@
 package com.orderdesk.core.health;
 
+import com.orderdesk.core.resilience.FaultInjector;
 import com.orderdesk.core.config.OrderDeskProperties;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -23,10 +24,12 @@ public class HealthController {
   private final DatabaseProbe database;
   private final PaymentsProbe payments;
   private final Duration budget;
+  private final FaultInjector faults;
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
   public HealthController(
-      DatabaseProbe database, PaymentsProbe payments, OrderDeskProperties properties) {
+      DatabaseProbe database, PaymentsProbe payments, OrderDeskProperties properties, FaultInjector faults) {
+    this.faults = faults;
     this.database = database;
     this.payments = payments;
     this.budget = properties.health().probeTimeout().plus(SLACK);
@@ -38,7 +41,7 @@ public class HealthController {
         start(() -> database.tenantCount().orElse(null), null);
     CompletableFuture<Boolean> paymentsUp = start(payments::reachable, false);
 
-    HealthReport report = HealthReport.of(tenants.join(), paymentsUp.join());
+    HealthReport report = HealthReport.of(tenants.join(), paymentsUp.join(), faults.activeNames());
     HttpStatus status =
         HealthReport.DOWN.equals(report.status()) ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK;
     return ResponseEntity.status(status).body(report);

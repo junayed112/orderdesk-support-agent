@@ -1,0 +1,13 @@
+id: 24-llm-timeout-cancel
+tag: failure
+description: the model times out; the rules understand a cancel but never carry it out on a guess; a person takes over.
+setup:
+  faults: [llm-timeout]
+events:
+  - body: {event_id: ev24-1, tenant: bytekart, from: "+8801739962626", seq: 1, sent_at: "2026-12-21T09:10:00+06:00", text: "please cancel ORD-1011"}
+    expect:
+      status: PROCESSED
+      decidedBy: fallback:rules
+      actions: [{type: CANCEL, orderId: ORD-1011, result: HANDED_OVER}]
+      handover: MODEL_DOWN
+      orderStatus: {bytekart/ORD-1011: PLACED}

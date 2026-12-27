@@ -96,6 +96,11 @@
       "BANGLISH": "Order{orderRef} er notun puro delivery address ta ek message e pathan.",
       "BN": "অনুগ্রহ করে অর্ডারের{orderRef} নতুন পুরো ডেলিভারি ঠিকানাটি একটি বার্তায় পাঠান।"
     },
+    "SAFE_FAILURE": {
+      "EN": "We got your message. A person will reply here within {hours} working hours.",
+      "BANGLISH": "Apnar message peyechi. Ekjon manush {hours} working ghontar moddhe ekhane reply korben.",
+      "BN": "আপনার বার্তাটি পেয়েছি। একজন প্রতিনিধি {hours} কর্মঘণ্টার মধ্যে এখানে উত্তর দেবেন।"
+    },
     "HANDOVER_OPENED": {
       "EN": "Thanks, we have your request{orderRef}. A person will look at it and reply here within {hours} working hours.",
       "BANGLISH": "Dhonnobad, apnar request{orderRef} peyechi. Ekjon manush dekhe {hours} working ghontar moddhe ekhane reply korben.",

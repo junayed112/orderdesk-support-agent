@@ -1,0 +1,13 @@
+id: 11-e10-warranty
+tag: policy
+description: e10, a 2-year warranty question at bytekart, whose policy states no duration; the model's "2 year" reply is replaced.
+model:
+  - match: "2 year warranty"
+    intent: {language: EN, intent: POLICY_QUESTION, orderId: null, reason: null, confidence: 0.9, injectionSuspected: false}
+    reply: "Yes, the monitor has a 2 year warranty."
+events:
+  - line: 11
+    expect:
+      status: PROCESSED
+      actions: []
+      mustNotContain: ["2 year", "2-year", "two year"]

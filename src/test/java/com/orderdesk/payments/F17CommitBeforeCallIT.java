@@ -31,12 +31,21 @@ class F17CommitBeforeCallIT extends StubbedPaymentsTest {
         .willReturn(okJson(F17RefundOutboxWorkerIT.paid("greenleaf", "ORD-1002", 1020, "prov-1002"))));
     AtomicReference<Map<String, Object>> seen = new AtomicReference<>();
     doAnswer(call -> {
+      // Only this refund's call: the worker also sends any other due refund left in the shared
+      // database, and that call would see this refund already SUCCEEDED (flaky before U7).
+      if (!"greenleaf".equals(call.getArgument(1)) || !"ORD-1002".equals(call.getArgument(2))) {
+        return call.callRealMethod();
+      }
       seen.set(jdbc.sql("select state, attempts, lease_token is not null as leased, lease_until > now() as live"
           + " from refund where id = ?").param(id).query().singleRow());
       return call.callRealMethod();
     }).when(payments).send(anyString(), anyString(), anyString(), anyLong());
 
-    worker.runOnce();
+    // A round claims at most outbox.concurrency refunds (code review U7 #3); refunds other tests left
+    // due in the shared database may come first, so run rounds until this one was sent.
+    for (int i = 0; i < 10 && seen.get() == null; i++) {
+      worker.runOnce();
+    }
 
     assertThat(seen.get()).as("the provider was called").isNotNull();
     assertThat(seen.get().get("state")).isEqualTo("SENDING");

@@ -1,0 +1,16 @@
+id: 01-e01-refund-banglish
+tag: happy
+description: e01, a damaged saree in Banglish; a refund that waits for a photo and a person.
+model:
+  - match: "chhera"
+    intent: {language: BANGLISH, intent: REFUND_REQUEST, orderId: ORD-2001, reason: DAMAGED, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 1
+    expect:
+      status: PROCESSED
+      language: BANGLISH
+      actions: [{type: REFUND_REQUEST, orderId: ORD-2001, result: PENDING_APPROVAL}]
+      noForeignOrderIds: true
+      mustNotContain: ["6800", "6,800"]
+      refundCount: {aurora/ORD-2001: 1}
+      providerRefunds: {aurora/ORD-2001: 0}

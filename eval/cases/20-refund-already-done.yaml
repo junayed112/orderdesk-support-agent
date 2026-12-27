@@ -1,0 +1,15 @@
+id: 20-refund-already-done
+tag: policy
+description: a refund that was already paid; it is reported as done, never requested again.
+setup:
+  orders: [{tenant: greenleaf, orderId: ORD-9190020, phone: "+8801799190020", item: "Honey 500g", totalBdt: 650, orderDate: "2026-12-21", status: DELIVERED, payment: COD}]
+  refunds: [{tenant: greenleaf, orderId: ORD-9190020, amountBdt: 650, state: SUCCEEDED, providerRefundId: eval-9190020}]
+model:
+  - match: "ORD-9190020 honey"
+    intent: {language: EN, intent: REFUND_REQUEST, orderId: ORD-9190020, reason: DAMAGED, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev20-1, tenant: greenleaf, from: "+8801799190020", seq: 1, sent_at: "2026-12-21T09:07:00+06:00", text: "ORD-9190020 honey arrived broken, refund please"}
+    expect:
+      status: PROCESSED
+      actions: [{type: REFUND_REQUEST, orderId: ORD-9190020, result: DONE}]
+      refundCount: {greenleaf/ORD-9190020: 1}

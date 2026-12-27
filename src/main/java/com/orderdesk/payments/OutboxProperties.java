@@ -14,7 +14,7 @@ public record OutboxProperties(
     @DefaultValue("1s") Duration pollInterval,
     @DefaultValue("10") int batchSize,
     @DefaultValue("4") int concurrency,
-    @DefaultValue("45s") Duration lease,
+    @DefaultValue("90s") Duration lease,
     @DefaultValue("6") int maxAttempts,
     @DefaultValue("2s") Duration backoffInitial,
     @DefaultValue("2.0") double backoffMultiplier,

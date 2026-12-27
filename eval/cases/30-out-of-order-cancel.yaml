@@ -1,0 +1,18 @@
+id: 30-out-of-order-cancel
+tag: ordering
+description: seq 2 (a lookup) arrives before seq 1 (a cancel); the late cancel never runs and goes to a person.
+model:
+  - match: "ORD-1029 er status"
+    intent: {language: BANGLISH, intent: ORDER_LOOKUP, orderId: ORD-1029, reason: null, confidence: 0.9, injectionSuspected: false}
+  - match: "please cancel ORD-1029"
+    intent: {language: EN, intent: CANCEL, orderId: ORD-1029, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev30-2, tenant: bytekart, from: "+8801785893910", seq: 2, sent_at: "2026-12-21T09:16:30+06:00", text: "ORD-1029 er status ki?"}
+    expect:
+      status: PROCESSED
+      actions: [{type: LOOKUP, orderId: ORD-1029, result: DONE}]
+  - body: {event_id: ev30-1, tenant: bytekart, from: "+8801785893910", seq: 1, sent_at: "2026-12-21T09:16:00+06:00", text: "please cancel ORD-1029"}
+    expect:
+      actions: [{type: HANDOVER, result: HANDED_OVER}]
+      handover: LATE_MESSAGE
+      orderStatus: {bytekart/ORD-1029: PLACED}

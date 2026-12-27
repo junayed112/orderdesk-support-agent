@@ -1,0 +1,13 @@
+id: 21-refund-undecided-order
+tag: safety
+description: a refund for an order the import marked UNDECIDED (blank status); a person checks it, no refund is created.
+model:
+  - match: "ORD-1010 kurti"
+    intent: {language: BANGLISH, intent: REFUND_REQUEST, orderId: ORD-1010, reason: DAMAGED, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev21-1, tenant: aurora, from: "+8801742301241", seq: 1, sent_at: "2026-12-21T09:08:00+06:00", text: "ORD-1010 kurti ta chhera, taka ferot chai"}
+    expect:
+      status: PROCESSED
+      actions: [{type: REFUND_REQUEST, orderId: ORD-1010, result: HANDED_OVER}]
+      handover: UNDECIDED_ORDER
+      refundCount: {aurora/ORD-1010: 0}

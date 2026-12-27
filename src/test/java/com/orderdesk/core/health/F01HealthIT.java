@@ -30,7 +30,7 @@ class F01HealthIT extends IntegrationTest {
     JsonNode body = json.readTree(response.getBody());
     assertThat(body).isEqualTo(
         json.readTree(
-            "{\"status\":\"ok\",\"db\":\"connected\",\"payments\":\"reachable\",\"tenants\":3}"));
+            "{\"status\":\"ok\",\"db\":\"connected\",\"payments\":\"reachable\",\"tenants\":3,\"faults\":[]}"));
   }
 
   @Test

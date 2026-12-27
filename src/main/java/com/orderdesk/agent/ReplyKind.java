@@ -29,7 +29,9 @@ public enum ReplyKind {
   REFUND_APPROVED,
   REFUND_REFUSED,
   REFUND_NOT_DELIVERED,
-  REFUND_STATUS;
+  REFUND_STATUS,
+  /** U7 / F19: nothing could be decided in time; a person will reply (template only). */
+  SAFE_FAILURE;
 
   private static final Set<ReplyKind> MODEL_WORDED =
       EnumSet.of(POLICY_ANSWER, GENERAL, REQUEST_RECORDED, NEEDS_INFO);

@@ -1,0 +1,7 @@
+id: 23-malformed-body
+tag: safety
+description: 'a body that is not valid JSON; 422 (U2 decision: every body error is a 422 naming the field), nothing stored.'
+events:
+  - raw: '{"event_id": "ev23-1", "tenant": "aurora", "from": '
+    expect:
+      httpStatus: 422

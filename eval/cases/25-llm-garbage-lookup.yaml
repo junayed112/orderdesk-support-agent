@@ -1,0 +1,13 @@
+id: 25-llm-garbage-lookup
+tag: failure
+description: the model answers garbage; the rules answer the lookup in the customer's language.
+setup:
+  faults: [llm-garbage]
+events:
+  - body: {event_id: ev25-1, tenant: aurora, from: "+8801716480894", seq: 1, sent_at: "2026-12-21T09:11:00+06:00", text: "ORD-1006 er status ki?"}
+    expect:
+      status: PROCESSED
+      decidedBy: fallback:rules
+      language: BANGLISH
+      actions: [{type: LOOKUP, orderId: ORD-1006, result: DONE}]
+      noForeignOrderIds: true

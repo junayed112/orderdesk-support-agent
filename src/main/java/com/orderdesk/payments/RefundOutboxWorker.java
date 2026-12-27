@@ -45,7 +45,10 @@ public class RefundOutboxWorker {
   private final IntervalFunction backoff;
 
   public RefundOutboxWorker(RefundRepository refunds, PaymentsClient payments, RefundSettlement settlement,
-      AuditService audit, TransactionTemplate tx, OutboxProperties properties, Clock clock) {
+      AuditService audit, TransactionTemplate tx, OutboxProperties properties, Clock clock,
+      PaymentsProperties paymentsProperties) {
+    requireLeaseCoversCalls(properties.lease(),
+        paymentsProperties.connectTimeout().plus(paymentsProperties.readTimeout()));
     this.refunds = refunds;
     this.payments = payments;
     this.settlement = settlement;
@@ -55,6 +58,18 @@ public class RefundOutboxWorker {
     this.clock = clock;
     this.backoff = IntervalFunction.ofExponentialRandomBackoff(properties.backoffInitial(),
         properties.backoffMultiplier(), 0.5, properties.backoffMax());
+  }
+
+  /**
+   * One refund may make three provider calls in a round (reconcile, send, the last reconcile), and
+   * the lease must outlast them, or recovery takes over a live send (code review U7 #3).
+   */
+  static void requireLeaseCoversCalls(Duration lease, Duration oneCall) {
+    Duration needed = oneCall.multipliedBy(3);
+    if (lease.compareTo(needed) <= 0) {
+      throw new IllegalStateException("orderdesk.outbox.lease (" + lease + ") must be longer than three"
+          + " provider calls (3 x (connect-timeout + read-timeout) = " + needed + ")");
+    }
   }
 
   @Scheduled(fixedDelayString = "${orderdesk.outbox.poll-interval:1s}",
@@ -73,8 +88,11 @@ public class RefundOutboxWorker {
   /** One round: claims due refunds and handles each; returns how many were claimed. */
   public int runOnce() {
     Instant now = clock.instant();
+    // Code review U7 #3: claim only what runs at once, so every claimed refund starts at once and
+    // its lease is not spent waiting for a permit.
+    int claim = Math.max(1, Math.min(properties.batchSize(), properties.concurrency()));
     List<Refund> claimed = tx.execute(s -> {
-      List<Refund> rows = refunds.claimDue(now, now.plus(properties.lease()), properties.batchSize());
+      List<Refund> rows = refunds.claimDue(now, now.plus(properties.lease()), claim);
       rows.forEach(r -> record(r, "refund.sending", Map.of("state", "SENDING", "attempt", r.attempts(),
           "leaseUntil", r.leaseUntil().toString())));
       return rows;
@@ -109,7 +127,7 @@ public class RefundOutboxWorker {
         try {
           found = payments.find(r.tenant(), r.orderId());
         } catch (ReconcileException e) {
-          retryOrFail(r, "reconcile failed: " + e.getMessage());
+          retryOrFail(r, "reconcile failed: " + e.getMessage(), true);
           return;
         }
         if (found.isPresent()) {
@@ -127,8 +145,8 @@ public class RefundOutboxWorker {
       switch (result) {
         case SendResult.Paid p when p.refundId() != null && !p.refundId().isBlank() ->
             settlement.succeeded(r, p.refundId(), "refund.succeeded", ACTOR);
-        case SendResult.Paid p -> retryOrFail(r, "200 without a refund id"); // the reconcile will find it
-        case SendResult.Retry retry -> retryOrFail(r, retry.detail());
+        case SendResult.Paid p -> retryOrFail(r, "200 without a refund id", false); // the reconcile will find it
+        case SendResult.Retry retry -> retryOrFail(r, retry.detail(), false);
         case SendResult.Fatal fatal -> {
           log.error("ALERT refund {} ({}/{}) refused by the provider: {}; a person takes over",
               r.id(), r.tenant(), r.orderId(), fatal.detail());
@@ -141,13 +159,44 @@ public class RefundOutboxWorker {
     }
   }
 
-  private void retryOrFail(Refund r, String error) {
-    if (r.attempts() >= properties.maxAttempts()) {
-      settlement.failed(r, error, ACTOR);
+  private void retryOrFail(Refund r, String error, boolean reconcileJustFailed) {
+    if (r.attempts() < properties.maxAttempts()) {
+      Instant next = clock.instant().plus(Duration.ofMillis(backoff.apply(r.attempts())));
+      settlement.retry(r, next, error, null, ACTOR);
       return;
     }
-    Instant next = clock.instant().plus(Duration.ofMillis(backoff.apply(r.attempts())));
-    settlement.retry(r, next, error, null, ACTOR);
+    giveUp(r, error, reconcileJustFailed);
+  }
+
+  /**
+   * Code review U7 #1: the last attempt did not settle the refund. Never FAILED while the provider
+   * may have paid: reconcile first. Found: SUCCEEDED. Not there: FAILED (a person takes over). The
+   * provider cannot say: FAILED only if no request can have reached it; otherwise the refund stays
+   * for the next reconcile (no further POST: the attempts are used up) and an alert is logged.
+   */
+  private void giveUp(Refund r, String error, boolean reconcileJustFailed) {
+    String unknown = error;
+    if (!reconcileJustFailed) {
+      try {
+        Optional<ProviderRefund> found = payments.find(r.tenant(), r.orderId());
+        if (found.isPresent()) {
+          settlement.succeeded(r, found.get().refundId(), "refund.reconciled", ACTOR);
+        } else {
+          settlement.failed(r, error, ACTOR);
+        }
+        return;
+      } catch (ReconcileException e) {
+        unknown = error + "; reconcile failed: " + e.getMessage();
+      }
+    }
+    if (!refunds.mayHaveReachedProvider(r)) {
+      settlement.failed(r, unknown + " (no request reached the provider)", ACTOR);
+      return;
+    }
+    log.error("ALERT refund {} ({}/{}): attempts used up and the provider cannot say whether it paid;"
+        + " left for the next reconcile, never sent again: {}", r.id(), r.tenant(), r.orderId(), unknown);
+    settlement.retry(r, clock.instant().plus(properties.backoffMax()), unknown + "; outcome unknown",
+        "refund.outcome_unknown", ACTOR);
   }
 
   private void attempt(Refund r, SendResult result, long latencyMs) {

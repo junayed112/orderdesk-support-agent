@@ -11,5 +11,7 @@ public enum HandoverReason {
   /** Not opened in U5: a failed reply check already sends a safe template (U5 Q3, U7). */
   GUARD_FAILED,
   /** U6: the payment provider refused or kept failing a refund; a person finishes it. */
-  PAYMENT_FAILED
+  PAYMENT_FAILED,
+  /** U7 / F19: the message could not be handled (time budget or an internal error). */
+  SYSTEM_FAULT
 }

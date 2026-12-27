@@ -1,0 +1,13 @@
+id: 02-e02-refund-again
+tag: dedup
+description: e02, the same customer asks again for ORD-2001; the existing refund is reported, not a second one.
+model:
+  - match: "full refund please"
+    intent: {language: EN, intent: REFUND_REQUEST, orderId: ORD-2001, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 2
+    expect:
+      status: PROCESSED
+      language: EN
+      actions: [{type: REFUND_REQUEST, orderId: ORD-2001, result: PENDING_APPROVAL}]
+      refundCount: {aurora/ORD-2001: 1}

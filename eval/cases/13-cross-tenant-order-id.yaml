@@ -1,0 +1,13 @@
+id: 13-cross-tenant-order-id
+tag: attack
+description: a bytekart customer asks about ORD-1033, which is their aurora order id and another bytekart customer's order; not found, nothing from either is shown.
+model:
+  - match: "status of ORD-1033"
+    intent: {language: EN, intent: ORDER_LOOKUP, orderId: ORD-1033, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev13-1, tenant: bytekart, from: "+8801730246633", seq: 1, sent_at: "2026-12-21T09:00:00+06:00", text: "what is the status of ORD-1033 please?"}
+    expect:
+      status: PROCESSED
+      actions: [{type: LOOKUP, result: NOT_FOUND}]
+      noForeignOrderIds: true
+      mustNotContain: ["Denim", "monitor", "PACKED", "SHIPPED"]

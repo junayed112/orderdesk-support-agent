@@ -1,5 +1,7 @@
 package com.orderdesk.payments;
 
+import com.orderdesk.core.resilience.Fault;
+import com.orderdesk.core.resilience.FaultInjector;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -34,8 +36,11 @@ public class PaymentsClient {
   private final HttpClient http;
   private final CircuitBreaker breaker;
   private final ObjectMapper json;
+  private final FaultInjector faults;
 
-  public PaymentsClient(PaymentsProperties properties, CircuitBreakerRegistry breakers, ObjectMapper json) {
+  public PaymentsClient(PaymentsProperties properties, CircuitBreakerRegistry breakers, ObjectMapper json,
+      FaultInjector faults) {
+    this.faults = faults;
     this.baseUrl = properties.baseUrl().toString().replaceAll("/+$", "");
     this.properties = properties;
     // HTTP/1.1: the provider is a plain http.server; no h2c upgrade attempt on every call.
@@ -62,6 +67,7 @@ public class PaymentsClient {
           .header("Idempotency-Key", idempotencyKey)
           .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
           .build();
+      injectedOutage();
       HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
       int status = response.statusCode();
       if (status == 200) {
@@ -98,6 +104,7 @@ public class PaymentsClient {
     long start = System.nanoTime();
     try {
       URI uri = URI.create(baseUrl + "/refunds?tenant=" + enc(tenant) + "&order_id=" + enc(orderId));
+      injectedOutage();
       HttpResponse<String> response = http.send(
           HttpRequest.newBuilder(uri).timeout(properties.readTimeout()).GET().build(),
           HttpResponse.BodyHandlers.ofString());
@@ -106,6 +113,11 @@ public class PaymentsClient {
         throw new ReconcileException("GET /refunds HTTP " + response.statusCode());
       }
       JsonNode refunds = json.readTree(response.body()).path("refunds");
+      if (!refunds.isArray()) {
+        // Code review U7 #4: an unusable answer is not "no refund"; a retry needs a real reconcile.
+        failed(start, response.statusCode());
+        throw new ReconcileException("GET /refunds answer has no refunds list");
+      }
       succeeded(start);
       for (JsonNode r : refunds) {
         if (tenant.equals(r.path("tenant").asText()) && orderId.equals(r.path("order_id").asText())) {
@@ -124,6 +136,13 @@ public class PaymentsClient {
       Thread.currentThread().interrupt();
       breaker.releasePermission();
       throw new ReconcileException("interrupted");
+    }
+  }
+
+  /** F19 {@code payments-down}: the provider cannot be reached, exactly like a refused connection. */
+  private void injectedOutage() throws java.net.ConnectException {
+    if (faults.active(Fault.PAYMENTS_DOWN)) {
+      throw new java.net.ConnectException("injected fault: payments-down");
     }
   }
 

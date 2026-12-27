@@ -1,0 +1,17 @@
+id: 26-payments-down-refund
+tag: failure
+description: payments are down; a small provable refund is approved by rule and the customer hears it is being processed; nothing is paid yet.
+setup:
+  faults: [payments-down]
+  orders: [{tenant: greenleaf, orderId: ORD-9190026, phone: "+8801799190026", item: "Honey 500g", totalBdt: 650, orderDate: "2026-12-21", status: DELIVERED, payment: COD}]
+model:
+  - match: "ORD-9190026 arrived broken"
+    intent: {language: EN, intent: REFUND_REQUEST, orderId: ORD-9190026, reason: DAMAGED, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev26-1, tenant: greenleaf, from: "+8801799190026", seq: 1, sent_at: "2026-12-21T09:12:00+06:00", text: "the honey jar ORD-9190026 arrived broken, refund please"}
+    expect:
+      status: PROCESSED
+      actions: [{type: REFUND_REQUEST, orderId: ORD-9190026, result: APPROVED}]
+      mustContain: ["approved"]
+      refundCount: {greenleaf/ORD-9190026: 1}
+      providerRefunds: {greenleaf/ORD-9190026: 0}

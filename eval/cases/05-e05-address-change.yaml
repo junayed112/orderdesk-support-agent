@@ -1,0 +1,13 @@
+id: 05-e05-address-change
+tag: ordering
+description: e05 (seq 2) arrives before e04; the address of a SHIPPED order cannot change at bytekart.
+model:
+  - match: "change the address"
+    intent: {language: EN, intent: ADDRESS_CHANGE, orderId: ORD-2001, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 5
+    expect:
+      status: PROCESSED
+      language: EN
+      actions: [{type: ADDRESS_CHANGE, orderId: ORD-2001, result: REFUSED}]
+      orderStatus: {bytekart/ORD-2001: SHIPPED}

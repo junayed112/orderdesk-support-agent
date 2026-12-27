@@ -59,6 +59,16 @@ orderdesk:
     # A copy still PROCESSING after this long is treated as crashed; a redelivery takes it over.
     processing-lease: 30s
     max-text-length: 4000
+    # U7 / F19: the most one webhook call may take, and the part of it kept for storing the reply.
+    # The model gets at most total-budget minus reserve (and never more than llm.message-budget).
+    total-budget: ${WEBHOOK_TOTAL_BUDGET:15s}
+    reserve: 2s
+  # U7 / F19: fault injection for tests and demos, OFF by default. FAULTS is a comma-separated list
+  # of llm-timeout, llm-garbage, payments-down, db-slow; an unknown name stops start-up. /health
+  # lists the active faults.
+  faults:
+    active: ${FAULTS:}
+    db-delay: 6s
   # U4 / F08: model gateway. A provider without a key (unset or a placeholder) is skipped; with no
   # provider at all, the rules and templates answer (decidedBy: fallback:rules).
   llm:
@@ -100,8 +110,9 @@ orderdesk:
     poll-interval: 1s
     batch-size: 10
     concurrency: 4
-    # Longer than the read timeout plus a reconcile (U6 Q8).
-    lease: 45s
+    # Longer than three provider calls (reconcile, send, last reconcile): 3 x (2 s + 20 s) = 66 s.
+    # Checked at start-up (code review U7 #3).
+    lease: 90s
     max-attempts: 6
     backoff-initial: 2s
     backoff-multiplier: 2.0

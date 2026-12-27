@@ -198,6 +198,21 @@ public class RefundRepository {
   }
 
   /** Back to the queue: the next attempt is due at {@code next} and reconciles first (U6-I3). */
+  /**
+   * Code review U7 #1: true unless every recorded {@code POST /refund} attempt of this refund
+   * certainly never reached the provider (the connection was refused, or the circuit was open and
+   * nothing was sent). A timeout, a reset connection or any answer means it may have been paid.
+   */
+  public boolean mayHaveReachedProvider(Refund r) {
+    return jdbc.sql("select count(*) from audit_entry where tenant = ? and subject_type = 'REFUND'"
+            + " and subject_id = ? and action = 'payment.attempt'"
+            + " and coalesce(output->>'detail', '') <> 'CIRCUIT_OPEN'"
+            + " and coalesce(output->>'detail', '') not like 'connection error: ConnectException%'")
+        .params(r.tenant(), r.id().toString())
+        .query(Integer.class)
+        .single() > 0;
+  }
+
   public boolean markRetry(Refund r, Instant next, String error, Instant now) {
     return jdbc.sql(
                 """

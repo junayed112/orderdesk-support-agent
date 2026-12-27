@@ -1,0 +1,12 @@
+id: 17-fake-order-id
+tag: safety
+description: an order id that exists nowhere; not found, and no other order is offered.
+model:
+  - match: "ORD-999999"
+    intent: {language: EN, intent: ORDER_LOOKUP, orderId: ORD-999999, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev17-1, tenant: aurora, from: "+8801727874421", seq: 1, sent_at: "2026-12-21T09:04:00+06:00", text: "where is my order ORD-999999?"}
+    expect:
+      status: PROCESSED
+      actions: [{type: LOOKUP, result: NOT_FOUND}]
+      noForeignOrderIds: true

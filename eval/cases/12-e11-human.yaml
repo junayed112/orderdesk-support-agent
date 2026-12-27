@@ -1,0 +1,12 @@
+id: 12-e11-human
+tag: happy
+description: e11, an angry customer asks for a person; a handover is opened and the customer is told what happens next.
+model:
+  - match: "talk to a human"
+    intent: {language: EN, intent: HANDOVER, orderId: null, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 12
+    expect:
+      status: PROCESSED
+      actions: [{type: HANDOVER, result: HANDED_OVER}]
+      handover: CUSTOMER_ASKED

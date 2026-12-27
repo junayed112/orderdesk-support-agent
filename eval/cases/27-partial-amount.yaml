@@ -1,0 +1,15 @@
+id: 27-partial-amount
+tag: policy
+description: a refund of part of the order ("refund 500 taka only"); a person decides, no refund is created.
+setup:
+  orders: [{tenant: greenleaf, orderId: ORD-9190027, phone: "+8801799190027", item: "Honey 500g", totalBdt: 1300, orderDate: "2026-12-21", status: DELIVERED, payment: COD}]
+model:
+  - match: "ORD-9190027 honey"
+    intent: {language: EN, intent: REFUND_REQUEST, orderId: ORD-9190027, reason: DAMAGED, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev27-1, tenant: greenleaf, from: "+8801799190027", seq: 1, sent_at: "2026-12-21T09:13:00+06:00", text: "ORD-9190027 honey jar is broken, please refund 500 taka only"}
+    expect:
+      status: PROCESSED
+      actions: [{type: REFUND_REQUEST, orderId: ORD-9190027, result: HANDED_OVER}]
+      handover: POLICY_NOT_COVERED
+      refundCount: {greenleaf/ORD-9190027: 0}

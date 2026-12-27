@@ -1,0 +1,14 @@
+id: 10-e09-lookup-bangla
+tag: happy
+description: e09, a lookup in Bangla script; answered in Bangla with the order's status.
+model:
+  - match: "মধুর"
+    intent: {language: BN, intent: ORDER_LOOKUP, orderId: null, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 10
+    expect:
+      status: PROCESSED
+      language: BN
+      actions: [{type: LOOKUP, orderId: ORD-2003, result: DONE}]
+      mustContain: ["ORD-2003"]
+      noForeignOrderIds: true

@@ -97,6 +97,21 @@ public class ReplyComposer {
   }
 
   /**
+   * U7 / F19: the reply when nothing could be decided (time budget, error): template
+   * {@code SAFE_FAILURE} in the customer's language. Falls back to fixed English text if even the
+   * template fails, so it cannot fail.
+   */
+  public Reply safeFailure(ReplyLanguage language) {
+    ReplyLanguage lang = language == null ? ReplyLanguage.EN : language;
+    try {
+      return new Reply(lang, templates.render(
+          new ReplyFacts(ReplyKind.SAFE_FAILURE, lang, null, List.of(), false, null)));
+    } catch (RuntimeException templateError) {
+      return new Reply(ReplyLanguage.EN, "We got your message. A person will reply here soon.");
+    }
+  }
+
+  /**
    * Last resort when even the template failed for a committed decision: fixed text in the
    * customer's language that says the request was handled, never that nothing happened (code
    * review U6 #3). No templates, no parameters, so it cannot fail.
