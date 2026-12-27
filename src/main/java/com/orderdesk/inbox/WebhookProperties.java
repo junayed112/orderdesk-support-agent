@@ -12,6 +12,8 @@ public record WebhookProperties(
     @DefaultValue("10s") Duration duplicateWait,
     @DefaultValue("30s") Duration processingLease,
     @DefaultValue("4000") int maxTextLength,
+    @DefaultValue("15s") Duration totalBudget,
+    @DefaultValue("2s") Duration reserve,
     @DefaultValue("Sorry, something went wrong on our side. A person will reply to you here.")
         String safeFailureText) {
 
@@ -25,6 +27,10 @@ public record WebhookProperties(
         + processingLease
         + ", maxTextLength="
         + maxTextLength
+        + ", totalBudget="
+        + totalBudget
+        + ", reserve="
+        + reserve
         + "]";
   }
 }

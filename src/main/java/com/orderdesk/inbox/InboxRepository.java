@@ -108,6 +108,36 @@ public class InboxRepository {
         == 1;
   }
 
+  /** One customer message, as an approver sees it (F16). */
+  public record Message(int seq, String text, Instant at) {}
+
+  /** The last messages of one customer of one tenant, oldest first. */
+  public java.util.List<Message> recentMessages(String tenant, String fromE164, int limit) {
+    java.util.List<Message> newestFirst = jdbc.sql(
+            "select seq, text, sent_at from inbound_event where tenant = :tenant and from_e164 = :from"
+                + " order by seq desc, received_at desc limit :limit")
+        .param("tenant", tenant)
+        .param("from", fromE164)
+        .param("limit", limit)
+        .query((rs, n) -> new Message(rs.getInt("seq"), rs.getString("text"), rs.getTimestamp("sent_at").toInstant()))
+        .list();
+    java.util.List<Message> out = new java.util.ArrayList<>(newestFirst);
+    java.util.Collections.reverse(out);
+    return out;
+  }
+
+  /** F18: events still PROCESSING after their lease expired (a crashed owner), oldest first. */
+  public java.util.List<InboundEvent> expiredProcessing(Instant now, int limit) {
+    return jdbc.sql(
+            "select event_id, tenant, from_e164, seq, sent_at, text from inbound_event"
+                + " where state = 'PROCESSING' and lease_until < :now order by lease_until limit :limit")
+        .param("now", utc(now))
+        .param("limit", limit)
+        .query((rs, n) -> new InboundEvent(rs.getString("event_id"), rs.getString("tenant"),
+            rs.getString("from_e164"), rs.getInt("seq"), rs.getTimestamp("sent_at").toInstant(), rs.getString("text")))
+        .list();
+  }
+
   /** Extends the lease while the owner waits for its turn; false if it is no longer the owner. */
   public boolean renewLease(String tenant, String eventId, UUID token, Instant newLease) {
     return jdbc.sql(

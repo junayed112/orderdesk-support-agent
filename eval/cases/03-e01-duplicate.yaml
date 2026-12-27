@@ -1,0 +1,9 @@
+id: 03-e01-duplicate
+tag: dedup
+description: line 3 repeats e01 exactly; nothing is done twice.
+events:
+  - line: 3
+    expect:
+      status: DUPLICATE
+      refundCount: {aurora/ORD-2001: 1}
+      processedOnce: true

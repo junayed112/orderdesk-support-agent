@@ -89,4 +89,14 @@ class F10ReplyGuardReviewTest {
     fails(check("Apni 1500 taka ferot paben.", ReplyLanguage.BANGLISH, aurora), "MONEY_AMOUNT");
     fails(check("আপনি ৳১৫০০ ফেরত পাবেন।", ReplyLanguage.BN, aurora), "MONEY_AMOUNT");
   }
+
+  // Code review U5 #2: a number too long for an int fails the check, never throws.
+  @Test
+  void aHugeNumberFailsTheCheckInsteadOfThrowing() {
+    CustomerScope greenleaf = AgentTestData.greenleaf001();
+    fails(check("Delivery takes 99999999999 days.", ReplyLanguage.EN, greenleaf), "UNSUPPORTED_DAY_COUNT");
+    fails(check("ডেলিভারি হতে ৯৯৯৯৯৯৯৯৯৯৯৯ দিন লাগে।", ReplyLanguage.BN, greenleaf), "UNSUPPORTED_DAY_COUNT");
+    fails(check("A person will reply within 99999999999 hours.", ReplyLanguage.EN, greenleaf),
+        "UNSUPPORTED_HOUR_COUNT");
+  }
 }

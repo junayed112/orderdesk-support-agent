@@ -1,8 +1,8 @@
 # Order import cleaning report
 
-- Import: `f315725c-e4b4-4fc0-9e3b-9db426e7b5dc`
+- Import: `16a489ec-7620-428f-b6bc-d6df8e1ee446`
 - Source: `/app/data/orders.csv` (sha256 `c837693c7eb55627c6b276bdef9ec067dae492e3d49731292a332a7b933b672d`)
-- Started: 2026-12-24T20:59:19.320725Z
+- Started: 2026-12-26T21:49:48.052674Z
 - Status: SUCCEEDED
 
 | Rows | Imported | Clean | Fixed | Undecided | Rejected | Duplicates dropped |

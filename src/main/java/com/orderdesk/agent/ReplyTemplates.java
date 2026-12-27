@@ -2,6 +2,7 @@ package com.orderdesk.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orderdesk.inbox.ReplyLanguage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -21,6 +22,8 @@ public class ReplyTemplates {
 
   private final JsonNode kinds;
   private final JsonNode factSentences;
+  private final JsonNode statuses;
+  private final JsonNode outbound;
   private final int personReplyHours;
 
   public ReplyTemplates(int personReplyHours) {
@@ -32,6 +35,8 @@ public class ReplyTemplates {
       JsonNode root = new ObjectMapper().readTree(in);
       this.kinds = root.path("kinds");
       this.factSentences = root.path("facts");
+      this.statuses = root.path("statuses");
+      this.outbound = root.path("outbound");
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -44,6 +49,26 @@ public class ReplyTemplates {
     values.put("orderRef", facts.orderId() == null ? "" : " (" + facts.orderId() + ")");
     values.put("orderIds", param(facts, "orderChoice", "orderIds"));
     String kind = facts.kind().name();
+    // U5: action facts fill their own placeholders ({item}, {address}, {status}, {reason}).
+    String variant = null;
+    for (Fact f : facts.facts()) {
+      f.params().forEach(values::putIfAbsent);
+      if (variant == null && (f.params().containsKey("status") || f.params().containsKey("reason"))) {
+        variant = f.params().getOrDefault("status", f.params().get("reason"));
+      }
+    }
+    if (values.containsKey("status")) {
+      values.put("statusText", statuses.path(values.get("status")).path(language).asText(values.get("status")));
+    }
+    if (variant != null && kinds.path(kind + "." + variant).path(language).isTextual()) {
+      kind = kind + "." + variant;
+    }
+    if (facts.kind() == ReplyKind.ADDRESS_CHANGED && !values.containsKey("address")) {
+      kind = "ADDRESS_CHANGED.NO_ADDRESS"; // the address was withheld by the guard (code review U5 #5)
+    }
+    if (facts.kind() == ReplyKind.ORDER_STATUS) {
+      values.put("facts", factSentences(facts.facts(), language));
+    }
     if (facts.kind() == ReplyKind.POLICY_ANSWER) {
       String sentences = factSentences(facts.facts(), language);
       if (sentences.isEmpty()) {
@@ -52,6 +77,21 @@ public class ReplyTemplates {
       values.put("facts", sentences);
     }
     return fill(kinds.path(kind).path(language).asText(), values).strip();
+  }
+
+  /**
+   * U6: a message to the customer outside a webhook reply ({@code outbound_message}), by cause
+   * (REFUND_PAID, REFUND_REJECTED, REFUND_DELAYED) and language; English if the language is missing.
+   */
+  public String outbound(String cause, ReplyLanguage language, Map<String, String> params) {
+    JsonNode byLanguage = outbound.path(cause);
+    if (!byLanguage.isObject()) {
+      throw new IllegalArgumentException("no outbound template for " + cause);
+    }
+    JsonNode template = byLanguage.path(language.name());
+    Map<String, String> values = new HashMap<>(params);
+    values.put("hours", String.valueOf(personReplyHours));
+    return fill((template.isTextual() ? template : byLanguage.path("EN")).asText(), values).strip();
   }
 
   /** One sentence per fact that has a template, in the order given. */

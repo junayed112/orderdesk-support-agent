@@ -31,7 +31,7 @@ services:
     volumes:
       - ./data/mock_payments.py:/srv/mock_payments.py:ro
     ports:
-      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:${PAYMENTS_HOST_PORT:-9000}:9000"
 
   app:
     build: .
@@ -55,6 +55,9 @@ services:
       SECONDARY_API_KEY: ${SECONDARY_API_KEY:-}
       SECONDARY_BASE_URL: ${SECONDARY_BASE_URL:-}
       SECONDARY_MODEL: ${SECONDARY_MODEL:-}
+      # U6: refund approvers with BCrypt hashes only (scripts/bcrypt-hash); empty = nobody can approve.
+      APPROVERS_JSON: ${APPROVERS_JSON:-[]}
+      FAULTS: ${FAULTS:-}
       ORDERS_CSV: /app/data/orders.csv
       POLICIES_DIR: /app/data/policies
     volumes:
@@ -63,7 +66,7 @@ services:
       # The cleaning report is written here (reports/cleaning-report.md).
       - ./reports:/app/reports
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
 
 volumes:
   pgdata:

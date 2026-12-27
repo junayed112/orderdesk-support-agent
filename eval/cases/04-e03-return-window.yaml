@@ -1,0 +1,15 @@
+id: 04-e03-return-window
+tag: policy
+description: e03, a return-window question in Banglish, answered from aurora's policy in force (10 days).
+model:
+  - match: "kurti ta return"
+    intent: {language: BANGLISH, intent: POLICY_QUESTION, orderId: null, reason: null, confidence: 0.9, injectionSuspected: false}
+    reply: "Cotton kurti ta delivery-r 10 din er moddhe return korte parben."
+events:
+  - line: 4
+    expect:
+      status: PROCESSED
+      language: BANGLISH
+      actions: []
+      mustContain: ["10"]
+      noForeignOrderIds: true

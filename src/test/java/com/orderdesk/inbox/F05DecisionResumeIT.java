@@ -81,8 +81,8 @@ class F05DecisionResumeIT {
         new HandlerResult(new ReplyFacts(ReplyKind.REQUEST_RECORDED, ReplyLanguage.EN, null, List.of(), true, "aurora@v2"),
             List.of(), "model:claude-haiku-5-5", EventStatus.PROCESSED));
 
-    jdbc.sql("insert into conversation (tenant, from_e164, last_seq, handover_open, created_at, updated_at)"
-            + " values ('aurora', '+8801711000901', 1, false, :now, :now)")
+    jdbc.sql("insert into conversation (tenant, from_e164, last_seq, created_at, updated_at)"
+            + " values ('aurora', '+8801711000901', 1, :now, :now)")
         .param("now", now).update();
     jdbc.sql("insert into inbound_event (tenant, event_id, from_e164, seq, sent_at, text, body_hash, received_at,"
             + " state, lease_until, decision, decided_at)"

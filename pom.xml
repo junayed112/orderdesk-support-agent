@@ -147,6 +147,11 @@
             <include>**/*Test.java</include>
             <include>**/*IT.java</include>
           </includes>
+          <!-- U7 / F20: the evaluation runs only with -Peval (./mvnw verify -Peval). The case-file
+               check (F20EvalCasesTest) still runs on every build. -->
+          <excludes>
+            <exclude>**/eval/*IT.java</exclude>
+          </excludes>
         </configuration>
       </plugin>
       <plugin>
@@ -163,4 +168,36 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- U7 / F20: ./mvnw verify -Peval runs eval/cases through the app (EvalRunnerIT, EvalGateIT),
+         writes reports/eval-report.md and .json, and fails the build below the gate. -->
+    <profile>
+      <id>eval</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>eval</id>
+                <phase>integration-test</phase>
+                <goals>
+                  <goal>test</goal>
+                </goals>
+                <configuration>
+                  <includes combine.self="override">
+                    <include>**/eval/*IT.java</include>
+                  </includes>
+                  <excludes combine.self="override"/>
+                  <reportsDirectory>${project.build.directory}/eval-reports</reportsDirectory>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

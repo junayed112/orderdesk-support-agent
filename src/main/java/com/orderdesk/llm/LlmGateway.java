@@ -1,5 +1,8 @@
 package com.orderdesk.llm;
 
+import com.orderdesk.core.resilience.Fault;
+import com.orderdesk.core.resilience.FaultInjector;
+import com.orderdesk.core.resilience.FaultProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -34,15 +37,18 @@ public class LlmGateway {
   private final List<Tier> tiers;
   private final LlmProperties properties;
   private final LlmCallRecorder recorder;
+  private final FaultInjector faults;
 
   @Autowired
-  public LlmGateway(LlmProperties properties, CircuitBreakerRegistry breakers, LlmCallRecorder recorder) {
+  public LlmGateway(
+      LlmProperties properties, CircuitBreakerRegistry breakers, LlmCallRecorder recorder, FaultInjector faults) {
     this(
         properties,
         breakers,
         recorder,
         new AnthropicClient(properties.primary()),
-        new SecondaryClient(properties.secondary()));
+        new SecondaryClient(properties.secondary()),
+        faults);
   }
 
   /** With given providers (tests). */
@@ -52,6 +58,18 @@ public class LlmGateway {
       LlmCallRecorder recorder,
       LlmProvider primary,
       LlmProvider secondary) {
+    this(properties, breakers, recorder, primary, secondary,
+        new FaultInjector(new FaultProperties(java.util.List.of(), null)));
+  }
+
+  private LlmGateway(
+      LlmProperties properties,
+      CircuitBreakerRegistry breakers,
+      LlmCallRecorder recorder,
+      LlmProvider primary,
+      LlmProvider secondary,
+      FaultInjector faults) {
+    this.faults = faults;
     this.properties = properties;
     this.recorder = recorder;
     this.tiers =
@@ -102,7 +120,7 @@ public class LlmGateway {
       JsonNode output = null;
       LlmCallException failure = null;
       try {
-        reply = t.provider().call(request, timeout);
+        reply = call(t.provider(), request, timeout);
         output = parse(reply.text());
         List<String> errors = JsonSchemaCheck.check(request.schema(), output);
         if (!errors.isEmpty()) {
@@ -146,6 +164,22 @@ public class LlmGateway {
     recorder.record(
         new LlmCallRecorder.Attempt(
             request, attempt, t.tier(), t.provider(), failure, in, out, t.prices().cost(in, out), latency));
+  }
+
+  /**
+   * The provider call, unless a fault is injected (F19): {@code llm-timeout} waits for the call's
+   * timeout and fails as one; {@code llm-garbage} answers text that is not JSON. Both count like
+   * real failures (breaker, audit).
+   */
+  private ProviderReply call(LlmProvider provider, LlmRequest request, Duration timeout) {
+    if (faults.active(Fault.LLM_TIMEOUT)) {
+      FaultInjector.sleep(timeout);
+      throw new LlmCallException(LlmFailure.TIMEOUT, "injected fault: llm-timeout");
+    }
+    if (faults.active(Fault.LLM_GARBAGE)) {
+      return new ProviderReply("<<injected fault: llm-garbage>> {{ not json", 0, 0);
+    }
+    return provider.call(request, timeout);
   }
 
   private static JsonNode parse(String text) {

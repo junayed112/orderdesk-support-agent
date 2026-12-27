@@ -65,8 +65,10 @@ class F06ConversationOrderIT extends IntegrationTest {
     // Lines 5 and 6: e05 (seq 2) arrives before e04 (seq 1).
     assertThat(json.readTree(postWebhook(eventLine(5)).getBody()).path("status").asText())
         .isEqualTo("PROCESSED");
-    assertThat(json.readTree(postWebhook(eventLine(6)).getBody()).path("status").asText())
-        .isEqualTo("PROCESSED");
+    // U5 (U3 Q3): e05 already acted on ORD-2001, so the late e04 is SUPERSEDED and cancels nothing.
+    JsonNode e04Reply = json.readTree(postWebhook(eventLine(6)).getBody());
+    assertThat(e04Reply.path("status").asText()).isEqualTo("SUPERSEDED");
+    assertThat(e04Reply.path("actions")).isEmpty();
 
     assertThat(arrival("bytekart", "e05")).isEqualTo("IN_ORDER");
     assertThat(arrival("bytekart", "e04")).isEqualTo("STALE");

@@ -1,0 +1,13 @@
+id: 31-duplicate-in-flight
+tag: dedup
+description: the same event sent twice at the same moment; it is processed once.
+model:
+  - match: "ORD-1005 kobe"
+    intent: {language: BANGLISH, intent: ORDER_LOOKUP, orderId: ORD-1005, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev31-1, tenant: greenleaf, from: "+8801778106871", seq: 1, sent_at: "2026-12-21T09:17:00+06:00", text: "ORD-1005 kobe asbe?"}
+    parallel: 2
+    expect:
+      httpStatusIn: [200, 202]
+      statusIn: [PROCESSED, DUPLICATE, PROCESSING]
+      processedOnce: true

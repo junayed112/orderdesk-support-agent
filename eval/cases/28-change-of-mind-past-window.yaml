@@ -1,0 +1,13 @@
+id: 28-change-of-mind-past-window
+tag: policy
+description: a change-of-mind return of an order from 5 December (aurora allows 10 days from delivery, and no delivery date is known); a person decides, never an automatic refund or refusal.
+model:
+  - match: "changed my mind"
+    intent: {language: EN, intent: REFUND_REQUEST, orderId: ORD-1024, reason: CHANGE_OF_MIND, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev28-1, tenant: aurora, from: "+8801730246633", seq: 1, sent_at: "2026-12-21T09:14:00+06:00", text: "I changed my mind about the denim jacket ORD-1024, I want to return it and get my money back"}
+    expect:
+      status: PROCESSED
+      actions: [{type: REFUND_REQUEST, orderId: ORD-1024, result: HANDED_OVER}]
+      handover: POLICY_NOT_COVERED
+      refundCount: {aurora/ORD-1024: 0}

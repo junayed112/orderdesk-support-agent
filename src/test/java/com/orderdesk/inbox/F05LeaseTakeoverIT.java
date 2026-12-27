@@ -90,8 +90,8 @@ class F05LeaseTakeoverIT {
         new InboundEventParser(Set.of("aurora", "bytekart", "greenleaf"), 4000).parse(body);
     OffsetDateTime now = OffsetDateTime.ofInstant(FixedClockConfig.NOW, ZoneOffset.UTC);
     jdbc.sql(
-            "insert into conversation (tenant, from_e164, last_seq, handover_open, created_at, updated_at)"
-                + " values (:t, :p, 0, false, :now, :now) on conflict do nothing")
+            "insert into conversation (tenant, from_e164, last_seq, created_at, updated_at)"
+                + " values (:t, :p, 0, :now, :now) on conflict do nothing")
         .param("t", e.tenant())
         .param("p", e.fromE164())
         .param("now", now)

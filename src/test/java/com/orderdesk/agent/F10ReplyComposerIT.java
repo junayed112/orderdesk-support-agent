@@ -102,6 +102,76 @@ class F10ReplyComposerIT extends ModelIntegrationTest {
     assertThat(ModelStubs.SERVER.getAllServeEvents()).as("no model call for a refusal").isEmpty();
   }
 
+  /** U5 Q1: action outcomes are told by templates; the model is never asked to word them. */
+  @Test
+  void anActionReplyIsATemplateWithNoModelCall() {
+    replyIs("Your honey order was delivered yesterday.");
+    InboundEvent e = PARSER.parse(Webhook.eventLine(10));
+    CustomerScope scope = scopes.load(e.tenant(), e.fromE164(), e.sentAt());
+    ReplyFacts facts = new ReplyFacts(ReplyKind.ORDER_STATUS, ReplyLanguage.BN, "ORD-2003",
+        java.util.List.of(new Fact("orderStatus", java.util.Map.of("item", "Honey 500g", "status", "PLACED"),
+            java.util.List.of())),
+        PolicyFacts.mayStateWarrantyDuration(scope.policy().rules()), scope.policy().label());
+
+    ComposedReply r = composer.compose(e, scope, facts, LlmBudget.of(Duration.ofSeconds(3)));
+
+    assertThat(r.usedTemplate()).isTrue();
+    assertThat(r.composedBy()).isEqualTo("template");
+    assertThat(r.reply().text()).contains("ORD-2003").doesNotContainIgnoringCase("delivered");
+    assertThat(ModelStubs.SERVER.getAllServeEvents()).as("no model call for an action reply").isEmpty();
+  }
+
+  // Code review U5 #5: customer words repeated in an action template are checked like model text.
+  @Test
+  void anAddressTheGuardRejectsIsLeftOutOfTheReply() {
+    InboundEvent e = PARSER.parse(Webhook.eventLine(5));
+    CustomerScope scope = scopes.load(e.tenant(), e.fromE164(), e.sentAt());
+    ReplyFacts facts = new ReplyFacts(ReplyKind.ADDRESS_CHANGED, ReplyLanguage.EN, "ORD-2001",
+        java.util.List.of(new Fact("addressChanged", java.util.Map.of("address", "House 7, Road ORD-9999, Banani"),
+            java.util.List.of())),
+        PolicyFacts.mayStateWarrantyDuration(scope.policy().rules()), scope.policy().label());
+
+    ComposedReply r = composer.compose(e, scope, facts, LlmBudget.of(Duration.ofSeconds(3)));
+
+    assertThat(r.usedTemplate()).isTrue();
+    assertThat(r.guard()).isNotNull();
+    assertThat(r.guard().passed()).isFalse();
+    assertThat(r.reply().text()).contains("ORD-2001").contains("updated").doesNotContain("ORD-9999");
+    assertThat(ModelStubs.SERVER.getAllServeEvents()).as("no model call for an action reply").isEmpty();
+
+    ReplyFacts safe = new ReplyFacts(ReplyKind.ADDRESS_CHANGED, ReplyLanguage.EN, "ORD-2001",
+        java.util.List.of(new Fact("addressChanged", java.util.Map.of("address", "House 7, Road 11, Banani"),
+            java.util.List.of())),
+        facts.mayStateWarrantyDuration(), facts.policyLabel());
+    assertThat(composer.compose(e, scope, safe, LlmBudget.of(Duration.ofSeconds(3))).reply().text())
+        .contains("House 7, Road 11, Banani");
+  }
+
+  // Code review U6 #2: the failure-path template has no scope to check against, so it never repeats
+  // the customer's words.
+  @Test
+  void theFailurePathTemplateLeavesTheCustomersWordsOut() {
+    ReplyFacts facts = new ReplyFacts(ReplyKind.ADDRESS_CHANGED, ReplyLanguage.EN, "ORD-2001",
+        java.util.List.of(new Fact("addressChanged", java.util.Map.of("address", "House 7, Road ORD-9999, Banani"),
+            java.util.List.of())),
+        false, "bytekart@v1");
+
+    assertThat(composer.templateReply(facts).text())
+        .contains("ORD-2001").contains("updated").doesNotContain("ORD-9999").doesNotContain("Banani");
+  }
+
+  // Code review U6 #3: the last fallback for a committed decision says it was handled, in the
+  // customer's language, never "nothing was done".
+  @Test
+  void theLastFallbackForADecidedRequestSpeaksTheCustomersLanguage() {
+    for (ReplyLanguage language : ReplyLanguage.values()) {
+      assertThat(ReplyComposer.decidedFallback(language).language()).isEqualTo(language);
+    }
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.EN).text()).contains("handled").contains("person");
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.BANGLISH).text()).contains("kaj kora hoyeche");
+    assertThat(ReplyComposer.decidedFallback(ReplyLanguage.BN).text()).contains("কাজ করা হয়েছে");
+  }
+
   @Test
   void bothProvidersDownGivesTheTemplate() {
     ComposedReply r = compose(policyCase(4, ReplyLanguage.BANGLISH));

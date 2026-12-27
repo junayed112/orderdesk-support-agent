@@ -133,7 +133,7 @@ public class ReplyGuard {
       for (int g = 1; g <= 2; g++) {
         String n = days.group(g);
         if (n != null && !allowed.contains(toInt(n))) {
-          failures.add("UNSUPPORTED_DAY_COUNT: " + toInt(n) + " days is not in the facts");
+          failures.add("UNSUPPORTED_DAY_COUNT: " + n + " days is not in the facts");
         }
       }
     }
@@ -143,18 +143,31 @@ public class ReplyGuard {
     while (hours.find()) {
       int n = toInt(hours.group(1));
       if (!allowedHours.contains(n)) {
-        failures.add("UNSUPPORTED_HOUR_COUNT: " + n + " hours is not in the facts");
+        failures.add("UNSUPPORTED_HOUR_COUNT: " + hours.group(1) + " hours is not in the facts");
       }
     }
     return new GuardResult(failures.isEmpty(), failures);
   }
 
-  /** ASCII or Bangla digits to a number. */
+  /** Longest number a check reads; a longer one is never a supported fact. */
+  static final int MAX_DIGITS = 6;
+
+  /**
+   * ASCII or Bangla digits to a number; -1 (never a fact) for a number too long to be one, so the
+   * check fails instead of throwing (code review U5 #2).
+   */
   static int toInt(String digits) {
+    if (digits == null || digits.isEmpty() || digits.length() > MAX_DIGITS) {
+      return -1;
+    }
     StringBuilder ascii = new StringBuilder();
     for (char c : digits.toCharArray()) {
       ascii.append(c >= '০' && c <= '৯' ? (char) ('0' + (c - '০')) : c);
     }
-    return Integer.parseInt(ascii.toString());
+    try {
+      return Integer.parseInt(ascii.toString());
+    } catch (NumberFormatException e) {
+      return -1;
+    }
   }
 }

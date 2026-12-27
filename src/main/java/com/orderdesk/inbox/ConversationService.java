@@ -1,5 +1,11 @@
 package com.orderdesk.inbox;
 
+import com.orderdesk.agent.LanguageDetector;
+import com.orderdesk.core.resilience.FaultInjector;
+import com.orderdesk.core.resilience.TimeBudget;
+import com.orderdesk.handover.HandoverReason;
+import com.orderdesk.handover.HandoverService;
+import java.util.Set;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.orderdesk.agent.ComposedReply;
@@ -62,6 +68,12 @@ public class ConversationService {
   private final ObjectMapper json;
   private final WebhookProperties properties;
   private final LlmProperties llm;
+  private final FaultInjector faults;
+  private final HandoverService handovers;
+
+  /** Guard failures that may leak data or promise something: a person looks (U7 Q4). */
+  static final Set<String> GUARD_HANDOVER_FAILURES =
+      Set.of("FOREIGN_ORDER_ID", "OTHER_PHONE", "MONEY_AMOUNT", "ACTION_CLAIM");
 
   public ConversationService(
       ConversationRepository conversations,
@@ -75,7 +87,11 @@ public class ConversationService {
       Clock clock,
       ObjectMapper json,
       WebhookProperties properties,
-      LlmProperties llm) {
+      LlmProperties llm,
+      FaultInjector faults,
+      HandoverService handovers) {
+    this.faults = faults;
+    this.handovers = handovers;
     this.conversations = conversations;
     this.inbox = inbox;
     this.scopes = scopes;
@@ -89,6 +105,29 @@ public class ConversationService {
     this.properties = properties;
     this.llm = llm;
     requireBudgetBelowLease(llm.messageBudget(), properties.processingLease());
+    requireBudgetsFit(properties.totalBudget(), properties.reserve(), llm.messageBudget(),
+        properties.processingLease());
+  }
+
+  /**
+   * U7 / F19: the model may use at most the total budget minus the reserve, and the whole turn must
+   * end before the lease, so no redelivery takes over a live turn.
+   */
+  static void requireBudgetsFit(
+      java.time.Duration total, java.time.Duration reserve, java.time.Duration message, java.time.Duration lease) {
+    if (total.compareTo(lease) >= 0) {
+      throw new IllegalStateException("orderdesk.webhook.total-budget (" + total
+          + ") must be shorter than orderdesk.webhook.processing-lease (" + lease + ")");
+    }
+    if (reserve.isNegative() || reserve.compareTo(total) >= 0) {
+      throw new IllegalStateException("orderdesk.webhook.reserve (" + reserve
+          + ") must be between 0 and orderdesk.webhook.total-budget (" + total + ")");
+    }
+    if (message.compareTo(total.minus(reserve)) > 0) {
+      throw new IllegalStateException("orderdesk.llm.message-budget (" + message
+          + ") must be at most orderdesk.webhook.total-budget minus orderdesk.webhook.reserve ("
+          + total.minus(reserve) + ")");
+    }
   }
 
   /**
@@ -117,7 +156,9 @@ public class ConversationService {
   public Optional<WebhookResponse> process(InboundEvent e, Instant receivedAt, UUID token) {
     // The policy in force when the customer wrote, but never later than when we received it (U3 Q4).
     Instant policyTime = e.sentAt().isAfter(receivedAt) ? receivedAt : e.sentAt();
-    LlmBudget budget = LlmBudget.of(llm.messageBudget());
+    // U7 / F19: the whole call has a total budget; the model gets what is left minus the reserve.
+    TimeBudget total = TimeBudget.start(properties.totalBudget());
+    LlmBudget budget = LlmBudget.of(total.llmBudget(llm.messageBudget(), properties.reserve()));
 
     StoredDecision decision =
         inbox.find(e.tenant(), e.eventId())
@@ -131,8 +172,10 @@ public class ConversationService {
       }
       CustomerScope snapshot = scopes.load(e.tenant(), e.fromE164(), policyTime);
       Understanding understanding = classifier.classify(e, snapshot, budget);
-      // Phase 2: decide in the turn.
+      faults.beforeTurnDecision();
+      // Phase 2: decide in the turn. Nothing is decided once the total budget is gone (U7-I1).
       while (true) {
+        requireTimeLeft(total, e);
         Decided decided = tx.execute(status -> decide(e, receivedAt, policyTime, token, understanding));
         if (decided == Decided.BUSY) {
           sleep();
@@ -154,6 +197,13 @@ public class ConversationService {
     // Phase 4: store the response.
     StoredDecision chosen = decision;
     return tx.execute(status -> finish(e, token, chosen, composed, scope));
+  }
+
+  private static void requireTimeLeft(TimeBudget total, InboundEvent e) {
+    if (total.expired()) {
+      throw new BudgetExceededException("total budget of " + total.total() + " used up before deciding "
+          + e.tenant() + "/" + e.eventId());
+    }
   }
 
   /** {@code BUSY}: not our turn yet (lease renewed). {@code LOST}: we are not the owner. */
@@ -204,6 +254,16 @@ public class ConversationService {
     }
     HandlerResult result = decision.result();
     String policyLabel = result.facts() == null ? null : result.facts().policyLabel();
+    List<String> handoverFailures = composed.guard() == null || composed.guard().passed()
+        ? List.of()
+        : composed.guard().failures().stream()
+            .filter(f -> GUARD_HANDOVER_FAILURES.contains(f.split(":", 2)[0].strip()))
+            .toList();
+    if (!handoverFailures.isEmpty()) {
+      // U7 Q4: the template went out instead, but a person checks what the model tried to say.
+      handovers.openOrNote(e.tenant(), e.fromE164(), HandoverReason.GUARD_FAILED, e.eventId(),
+          "Reply check failed: " + String.join("; ", handoverFailures), clock.instant(), policyLabel);
+    }
     WebhookResponse response =
         new WebhookResponse(
             e.eventId(),
@@ -317,15 +377,63 @@ public class ConversationService {
    */
   public Optional<WebhookResponse> failSafe(InboundEvent e, UUID token, RuntimeException cause) {
     return tx.execute(status -> {
-      WebhookResponse response =
-          new WebhookResponse(
-              e.eventId(),
-              EventStatus.FAILED_SAFE,
-              new Reply(ReplyLanguage.EN, properties.safeFailureText()),
-              List.of(),
-              "system:safe-failure",
-              null,
-              MDC.get(TraceIdFilter.MDC_KEY));
+      inbox.lockEvent(e.tenant(), e.eventId());
+      Optional<InboxRepository.StoredEvent> row = inbox.findForUpdate(e.tenant(), e.eventId());
+      StoredDecision decision =
+          row.filter(r -> token.equals(r.leaseToken()))
+              .map(InboxRepository.StoredEvent::decision)
+              .map(this::readDecisionQuietly)
+              .orElse(null);
+      WebhookResponse response;
+      Arrival arrival = null;
+      EventStatus outcome = EventStatus.FAILED_SAFE;
+      Map<String, Object> output = new LinkedHashMap<>();
+      FailureCause fault = FailureCause.of(cause);
+      if (decision != null) {
+        // The decision (and any order change or handover) is already committed: tell the customer
+        // what was done, never "nothing happened" (code review U5 #1).
+        HandlerResult result = decision.result();
+        Reply reply;
+        try {
+          reply = composer.templateReply(result.facts());
+        } catch (RuntimeException templateError) {
+          reply = ReplyComposer.decidedFallback(result.facts().language());
+        }
+        arrival = decision.arrival();
+        outcome = result.status();
+        response =
+            new WebhookResponse(
+                e.eventId(),
+                result.status(),
+                reply,
+                result.actions(),
+                result.decidedBy(),
+                result.facts().policyLabel(),
+                MDC.get(TraceIdFilter.MDC_KEY));
+        output.put("status", result.status().name());
+        output.put("fromDecision", true);
+        output.put("actions", result.actions().size());
+      } else {
+        // Nothing was decided: say so in the customer's language and hand over (U7-I2).
+        Reply reply = composer.safeFailure(LanguageDetector.detect(e.text()));
+        if (row.isPresent() && token.equals(row.get().leaseToken())) {
+          handovers.openOrNote(e.tenant(), e.fromE164(), HandoverReason.SYSTEM_FAULT, e.eventId(),
+              "Could not handle the message (" + fault + "): " + e.text(), clock.instant(), null);
+        }
+        response =
+            new WebhookResponse(
+                e.eventId(),
+                EventStatus.FAILED_SAFE,
+                reply,
+                List.of(),
+                "system:safe-failure",
+                null,
+                MDC.get(TraceIdFilter.MDC_KEY));
+        output.put("status", EventStatus.FAILED_SAFE.name());
+        output.put("fromDecision", false);
+      }
+      output.put("fault", fault.name());
+      output.put("error", cause.getClass().getSimpleName());
       audit.record(
           new AuditDraft(
               e.tenant(),
@@ -335,29 +443,28 @@ public class ConversationService {
               SubjectType.EVENT,
               e.eventId(),
               Map.of("eventIds", List.of(e.eventId()), "seq", e.seq()),
-              Map.of(
-                  "status",
-                  EventStatus.FAILED_SAFE.name(),
-                  "error",
-                  cause.getClass().getSimpleName()),
-              null,
+              output,
+              decision == null ? null : decision.result().facts().policyLabel(),
               null,
               null,
               null));
       if (!inbox.complete(
-          e.tenant(),
-          e.eventId(),
-          token,
-          null,
-          EventStatus.FAILED_SAFE,
-          write(response),
-          clock.instant())) {
+          e.tenant(), e.eventId(), token, arrival, outcome, write(response), clock.instant())) {
         status.setRollbackOnly();
         return Optional.<WebhookResponse>empty();
       }
       return Optional.of(response);
     });
   }
+
+  private StoredDecision readDecisionQuietly(String stored) {
+    try {
+      return readDecision(stored);
+    } catch (RuntimeException unreadable) {
+      return null;
+    }
+  }
+
 
   private static void sleep() {
     try {

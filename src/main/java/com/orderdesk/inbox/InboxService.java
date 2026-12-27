@@ -146,6 +146,28 @@ public class InboxService {
   }
 
   /**
+   * F18 (U6 Q9): finishes an event a crashed copy left PROCESSING, without waiting for the channel
+   * to retry. Same takeover as a redelivery (advisory lock + expired lease), so exactly one caller
+   * wins; a stored decision is resumed, never decided again (U4-I7). False if not taken over.
+   */
+  public boolean recover(InboundEvent e) {
+    Instant now = clock.instant();
+    UUID token = UUID.randomUUID();
+    Boolean claimed =
+        tx.execute(status ->
+            inbox.tryLockEvent(e.tenant(), e.eventId())
+                && inbox.claimExpired(
+                    e.tenant(), e.eventId(), now, now.plus(properties.processingLease()), token));
+    if (!Boolean.TRUE.equals(claimed)) {
+      return false;
+    }
+    log.warn("Event {}/{} was left processing (lease expired); recovering it", e.tenant(), e.eventId());
+    auditInTx(e, "event.recovered", "RECOVERED");
+    processOwned(e, now, token);
+    return true;
+  }
+
+  /**
    * Null when this copy lost the event to another copy; the caller then waits like a redelivery.
    */
   private Outcome processOwned(InboundEvent e, Instant receivedAt, UUID token) {

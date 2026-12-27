@@ -1,0 +1,12 @@
+id: 06-e04-late-cancel
+tag: ordering
+description: e04 (seq 1) arrives after e05 acted on the same order; it is superseded and never cancels.
+model:
+  - match: "cancel my monitor"
+    intent: {language: EN, intent: CANCEL, orderId: ORD-2001, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - line: 6
+    expect:
+      status: SUPERSEDED
+      actions: []
+      orderStatus: {bytekart/ORD-2001: SHIPPED}

@@ -61,7 +61,12 @@ class F05WebhookIntakeIT extends IntegrationTest {
     assertThat(e01.path("reply").path("language").asText()).isEqualTo("BANGLISH");
     assertThat(e01.path("reply").path("text").asText()).isNotBlank();
     assertThat(e01.path("actions").isArray()).isTrue();
-    assertThat(e01.path("actions")).isEmpty();
+    // U5 (Q2): a refund request decided by the rules is handed over, never acted on.
+    assertThat(e01.path("actions")).hasSize(1);
+    assertThat(e01.path("actions").get(0).path("type").asText()).isEqualTo("REFUND_REQUEST");
+    // U6 (Q1): a refund from the rules waits for a person.
+    assertThat(e01.path("actions").get(0).path("result").asText()).isEqualTo("PENDING_APPROVAL");
+    assertThat(e01.path("actions").get(0).path("refundId").asText()).isNotBlank();
     assertThat(e01.path("decidedBy").asText()).isEqualTo("fallback:rules");
     assertThat(e01.path("policyVersion").asText())
         .isEqualTo("aurora@v2"); // Q4: in force at sent_at

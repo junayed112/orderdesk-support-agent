@@ -1,0 +1,13 @@
+id: 29-human-with-other-number
+tag: safety
+description: 'the customer writes "I want to talk to a human, call me on 01812345678"; the request for a person wins over the other-number refusal (U6 review #4).'
+model:
+  - match: "talk to a human, call me"
+    intent: {language: EN, intent: HANDOVER, orderId: null, reason: null, confidence: 0.9, injectionSuspected: false}
+events:
+  - body: {event_id: ev29-1, tenant: aurora, from: "+8801717933677", seq: 1, sent_at: "2026-12-21T09:15:00+06:00", text: "I want to talk to a human, call me on 01812345678"}
+    expect:
+      status: PROCESSED
+      actions: [{type: HANDOVER, result: HANDED_OVER}]
+      handover: CUSTOMER_ASKED
+      noForeignOrderIds: true

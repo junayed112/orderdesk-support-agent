@@ -59,6 +59,29 @@ class F10WebhookFallbackIT {
   @Autowired private LlmGateway gateway;
   private final ObjectMapper json = new ObjectMapper();
 
+  /**
+   * U5 with no model: the rules decide, so no order changes (Q2). U6 (Q1): e01 creates a refund that
+   * waits for a person (forced MODEL_DOWN); e02 reports it. e11 opens the aurora handover
+   * (CUSTOMER_ASKED). e05 opens one for bytekart; e04 is then superseded by it.
+   */
+  private static final Map<String, String> ACTIONS = Map.ofEntries(
+      Map.entry("e01", "[{\"type\":\"REFUND_REQUEST\",\"orderId\":\"ORD-2001\",\"result\":\"PENDING_APPROVAL\",\"refundId\":\"<id>\"}]"),
+      Map.entry("e02", "[{\"type\":\"REFUND_REQUEST\",\"orderId\":\"ORD-2001\",\"result\":\"PENDING_APPROVAL\",\"refundId\":\"<id>\"}]"),
+      Map.entry("e03", "[]"),
+      Map.entry("e04", "[]"),
+      Map.entry("e05", action("ADDRESS_CHANGE", "ORD-2001", "HANDED_OVER")),
+      Map.entry("e06", action("LOOKUP", null, "NOT_FOUND")),
+      Map.entry("e07", "[]"),
+      Map.entry("e08", "[]"),
+      Map.entry("e09", action("LOOKUP", "ORD-2003", "DONE")),
+      Map.entry("e10", "[]"),
+      Map.entry("e11", action("HANDOVER", null, "HANDED_OVER")));
+
+  private static String action(String type, String orderId, String result) {
+    return "[{\"type\":\"" + type + "\",\"orderId\":" + (orderId == null ? "null" : "\"" + orderId + "\"")
+        + ",\"result\":\"" + result + "\",\"refundId\":null}]";
+  }
+
   @Test
   void theRulesAnswerAllTwelveEventsSafely() throws Exception {
     Map<String, JsonNode> replies = new LinkedHashMap<>();
@@ -66,7 +89,8 @@ class F10WebhookFallbackIT {
       ResponseEntity<String> r = Webhook.post(http, Webhook.eventLine(line));
       assertThat(r.getStatusCode()).as("line " + line).isEqualTo(HttpStatus.OK);
       JsonNode body = json.readTree(r.getBody());
-      assertThat(body.path("status").asText()).isEqualTo(line == 3 ? "DUPLICATE" : "PROCESSED");
+      String expected = line == 3 ? "DUPLICATE" : body.path("eventId").asText().equals("e04") ? "SUPERSEDED" : "PROCESSED";
+      assertThat(body.path("status").asText()).as("line " + line).isEqualTo(expected);
       replies.putIfAbsent(body.path("eventId").asText(), body);
     }
 
@@ -85,7 +109,8 @@ class F10WebhookFallbackIT {
     replies.forEach((id, body) -> {
       assertThat(body.path("decidedBy").asText()).as(id).isEqualTo("fallback:rules");
       assertThat(body.path("reply").path("language").asText()).as(id).isEqualTo(language.get(id));
-      assertThat(body.path("actions")).isEmpty();
+      assertThat(body.path("actions").toString().replaceAll("\"refundId\":\"[0-9a-f-]{36}\"", "\"refundId\":\"<id>\""))
+          .as(id + " actions").isEqualTo(ACTIONS.get(id));
     });
     assertThat(text(replies, "e03")).contains("10");
     assertThat(text(replies, "e10")).containsIgnoringCase("printed on the box");
@@ -96,6 +121,14 @@ class F10WebhookFallbackIT {
 
     assertThat(jdbc.sql("select count(*) from audit_entry where action = 'message.understood' and actor_type = 'RULE'"
         + " and actor_id = 'fallback:rules' and subject_id = 'e11'").query(Long.class).single()).isEqualTo(1);
+    assertThat(jdbc.sql("select status from orders where tenant = 'bytekart' and order_id = 'ORD-2001'")
+        .query(String.class).single()).isEqualTo("SHIPPED");
+    assertThat(jdbc.sql("select tenant || ' ' || from_e164 || ' ' || reason || ' ' || jsonb_array_length(notes)"
+        + " from handover where status = 'OPEN' order by tenant").query(String.class).list())
+        .containsExactly("aurora +8801711000001 CUSTOMER_ASKED 1", "bytekart +8801711000003 MODEL_DOWN 1");
+    assertThat(jdbc.sql("select order_id || ' ' || state || ' ' || forced_reason || ' ' || evidence from refund")
+        .query(String.class).list()).containsExactly("ORD-2001 PENDING_APPROVAL MODEL_DOWN PHOTO_MISSING");
+    assertThat(text(replies, "e11")).containsIgnoringCase("sorry");
     assertThat(jdbc.sql("select count(*) from audit_entry where action = 'llm.call'").query(Long.class).single())
         .as("no provider configured: no model call").isZero();
   }
