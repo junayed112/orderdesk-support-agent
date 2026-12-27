@@ -19,6 +19,8 @@
 
   <properties>
     <java.version>21</java.version>
+    <!-- U8 / F23: CI's eval job sets this to true; its test job already ran the default tests. -->
+    <orderdesk.skipDefaultTests>false</orderdesk.skipDefaultTests>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <resilience4j.version>2.4.0</resilience4j.version>
     <commons-csv.version>1.14.1</commons-csv.version>
@@ -143,6 +145,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
+          <skip>${orderdesk.skipDefaultTests}</skip>
           <includes>
             <include>**/*Test.java</include>
             <include>**/*IT.java</include>
@@ -191,6 +194,7 @@
                     <include>**/eval/*IT.java</include>
                   </includes>
                   <excludes combine.self="override"/>
+                  <skip>false</skip>
                   <reportsDirectory>${project.build.directory}/eval-reports</reportsDirectory>
                 </configuration>
               </execution>

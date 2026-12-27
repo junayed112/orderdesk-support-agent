@@ -1,0 +1,85 @@
+# U8 / F23: every push to a branch other than main, and every pull request.
+# test: unit + integration tests (Testcontainers on the runner's Docker).
+# eval: the evaluation gate (./mvnw verify -Peval); the report is uploaded even when it fails.
+# infra: Terraform format/validate, the production compose file, shellcheck, the scripts' self-tests.
+# release.yml repeats test and eval for main, so a release never depends on another workflow.
+name: ci
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Unit and integration tests
+        run: ./mvnw -B test
+
+  eval:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Evaluation gate (scripted model, no API key needed)
+        run: ./mvnw -B verify -Peval -Dorderdesk.skipDefaultTests=true
+      - name: Upload the evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            reports/eval-report.md
+            reports/eval-report.json
+
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform format and validate
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+      - name: Production compose file
+        env:
+          IMAGE_REPO: ghcr.io/example
+          APP_TAG: ci
+          PAYMENTS_TAG: ci
+          SITE_HOST: ci.example
+          DB_PASSWORD: ci
+          DB_APP_PASSWORD: ci
+        run: |
+          touch infra/compose/.env
+          docker compose -f infra/compose/docker-compose.prod.yml config -q
+          touch .env
+          docker compose -f docker-compose.yml -f docker-compose.release.yml config -q
+      - name: Shellcheck
+        run: shellcheck -S warning scripts/deploy.sh scripts/smoke.sh scripts/put-secrets.sh scripts/replay-events.sh scripts/check-provider-refunds.sh infra/server/deploy-on-host.sh infra/compose/db-setup.sh
+      - name: Script self-tests
+        run: |
+          bash infra/server/deploy-on-host.sh --self-test
+          bash scripts/smoke.sh --self-test
+          bash scripts/check-provider-refunds.sh --self-test
+          bash load/verify.sh --self-test

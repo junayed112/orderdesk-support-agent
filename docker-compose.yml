@@ -34,6 +34,8 @@ services:
       - "127.0.0.1:${PAYMENTS_HOST_PORT:-9000}:9000"
 
   app:
+    # Always this checkout (code review U8 #11). The released image is opt-in:
+    # docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
     build: .
     # The app writes reports/cleaning-report.md into the bind-mounted ./reports, so it must run as
     # a user who can write there. On Linux set APP_UID/APP_GID to your own ids (id -u / id -g).

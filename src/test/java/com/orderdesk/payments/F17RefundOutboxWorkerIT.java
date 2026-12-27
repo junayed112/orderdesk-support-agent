@@ -167,7 +167,9 @@ class F17RefundOutboxWorkerIT extends StubbedPaymentsTest {
 
     Map<String, Object> r = refund("bytekart", "ORD-1026");
     assertThat(r.get("state")).isEqualTo("FAILED");
-    assertThat(r.get("attempts")).isEqualTo(3);
+    // Code review U8 #4: the last POST (500) may have reached the provider, so the round after it is
+    // one delayed reconcile (a claim, so attempts counts it) before FAILED; still only 3 POSTs.
+    assertThat(r.get("attempts")).isEqualTo(4);
     ModelStubs.SERVER.verify(3, posts("ORD-1026"));
     assertThat(openHandover("bytekart", "+8801730246633")).isEqualTo("PAYMENT_FAILED");
     assertThat(outbound("bytekart", id)).singleElement()

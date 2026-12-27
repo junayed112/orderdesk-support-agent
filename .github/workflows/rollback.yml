@@ -1,0 +1,77 @@
+# U8 / F23: a person restores any earlier release. Actions > rollback > Run workflow > tag (the git
+# SHA of a release; GHCR lists them under the orderdesk-app package).
+#   check: the tag exists in GHCR, before anything touches the server
+#   deploy: the host runs that tag (and restores the current one if it is not healthy)
+#   smoke: the same smoke test as a release
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "App image tag to restore (a release's git SHA)"
+        required: true
+        type: string
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The tag exists
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
+          repo="$(echo "ghcr.io/${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          docker manifest inspect "$repo/orderdesk-app:$TAG" > /dev/null \
+            || { echo "no image $repo/orderdesk-app:$TAG"; exit 1; }
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy the tag
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/deploy.sh "$TAG"
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test the live URL
+        env:
+          WEBHOOK_SECRET: ${{ secrets.SMOKE_WEBHOOK_SECRET }}
+          SMOKE_ID: rollback-${{ github.run_id }}
+        run: bash scripts/smoke.sh "${{ vars.SITE_URL }}"

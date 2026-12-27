@@ -17,6 +17,9 @@ spring:
       data-source-properties:
         connectTimeout: 2
         socketTimeout: 30
+  # U8 / F22 (code review U8 #8): Flyway uses the datasource user unless SPRING_FLYWAY_USER and
+  # SPRING_FLYWAY_PASSWORD are set; only the production compose sets them (migrations as the owner,
+  # the app as orderdesk_app, see V11). Nothing is set here, so an empty variable cannot override it.
   autoconfigure:
     # No generated in-memory user: /admin/** is protected by ADMIN_TOKEN only.
     exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration

@@ -127,7 +127,7 @@ public class RefundOutboxWorker {
         try {
           found = payments.find(r.tenant(), r.orderId());
         } catch (ReconcileException e) {
-          retryOrFail(r, "reconcile failed: " + e.getMessage(), true);
+          retryOrFail(r, "reconcile failed: " + e.getMessage(), true, false);
           return;
         }
         if (found.isPresent()) {
@@ -145,8 +145,8 @@ public class RefundOutboxWorker {
       switch (result) {
         case SendResult.Paid p when p.refundId() != null && !p.refundId().isBlank() ->
             settlement.succeeded(r, p.refundId(), "refund.succeeded", ACTOR);
-        case SendResult.Paid p -> retryOrFail(r, "200 without a refund id", false); // the reconcile will find it
-        case SendResult.Retry retry -> retryOrFail(r, retry.detail(), false);
+        case SendResult.Paid p -> retryOrFail(r, "200 without a refund id", false, true); // the reconcile will find it
+        case SendResult.Retry retry -> retryOrFail(r, retry.detail(), false, mayHaveReached(retry));
         case SendResult.Fatal fatal -> {
           log.error("ALERT refund {} ({}/{}) refused by the provider: {}; a person takes over",
               r.id(), r.tenant(), r.orderId(), fatal.detail());
@@ -159,28 +159,46 @@ public class RefundOutboxWorker {
     }
   }
 
-  private void retryOrFail(Refund r, String error, boolean reconcileJustFailed) {
+  /**
+   * The same rule as {@link RefundRepository#mayHaveReachedProvider}, for the POST of this round: only
+   * an open circuit or a refused connection proves that nothing reached the provider.
+   */
+  static boolean mayHaveReached(SendResult.Retry retry) {
+    String detail = retry.detail() == null ? "" : retry.detail();
+    return !detail.equals("CIRCUIT_OPEN") && !detail.startsWith("connection error: ConnectException");
+  }
+
+  private void retryOrFail(Refund r, String error, boolean reconcileJustFailed, boolean sentMayHaveReached) {
     if (r.attempts() < properties.maxAttempts()) {
       Instant next = clock.instant().plus(Duration.ofMillis(backoff.apply(r.attempts())));
       settlement.retry(r, next, error, null, ACTOR);
       return;
     }
-    giveUp(r, error, reconcileJustFailed);
+    giveUp(r, error, reconcileJustFailed, sentMayHaveReached);
   }
 
   /**
    * Code review U7 #1: the last attempt did not settle the refund. Never FAILED while the provider
-   * may have paid: reconcile first. Found: SUCCEEDED. Not there: FAILED (a person takes over). The
-   * provider cannot say: FAILED only if no request can have reached it; otherwise the refund stays
-   * for the next reconcile (no further POST: the attempts are used up) and an alert is logged.
+   * may have paid: reconcile first. Found: SUCCEEDED. Not there: FAILED (a person takes over), except
+   * that right after a POST that may have reached the provider (a timeout, or a 200 without an id)
+   * "not listed yet" is no proof (code review U8 #4): the refund waits backoff-max for one delayed
+   * reconcile, which settles it (found: SUCCEEDED, still nothing: FAILED). The provider cannot say:
+   * FAILED only if no request can have reached it; otherwise the refund stays for the next reconcile
+   * (no further POST: the attempts are used up) and an alert is logged.
    */
-  private void giveUp(Refund r, String error, boolean reconcileJustFailed) {
+  private void giveUp(Refund r, String error, boolean reconcileJustFailed, boolean sentMayHaveReached) {
     String unknown = error;
     if (!reconcileJustFailed) {
       try {
         Optional<ProviderRefund> found = payments.find(r.tenant(), r.orderId());
         if (found.isPresent()) {
           settlement.succeeded(r, found.get().refundId(), "refund.reconciled", ACTOR);
+        } else if (sentMayHaveReached) {
+          log.warn("refund {} ({}/{}): the last POST may have reached the provider ({}) and the refund is not"
+              + " listed yet; one more reconcile after {}, never sent again", r.id(), r.tenant(), r.orderId(),
+              error, properties.backoffMax());
+          settlement.retry(r, clock.instant().plus(properties.backoffMax()),
+              error + "; not listed yet, reconciling again", "refund.outcome_unknown", ACTOR);
         } else {
           settlement.failed(r, error, ACTOR);
         }

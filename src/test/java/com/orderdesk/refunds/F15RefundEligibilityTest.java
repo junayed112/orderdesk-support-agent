@@ -127,4 +127,18 @@ class F15RefundEligibilityTest {
     assertThat(decide(order("aurora", "Cotton kurti", d, OrderStatus.DELIVERED, DataQuality.UNDECIDED), AURORA,
         Reason.DAMAGED).verdict()).isEqualTo(RefundVerdict.UNDECIDED_ORDER);
   }
+
+  /**
+   * Code review U8 #9: greenleaf refuses food returns only on an explicit change of mind. A reason
+   * the model labelled OTHER, or none, may be expired or spoilt food: a person decides (invariant 7).
+   */
+  @Test
+  void greenleafNeverRefusesOnAGuessedReason() {
+    Order milk = delivered("greenleaf", "Milk 1L", LocalDate.of(2026, 12, 20));
+    for (Reason reason : new Reason[] {Reason.OTHER, null}) {
+      assertThat(decide(milk, GREENLEAF, reason)).as(String.valueOf(reason))
+          .isEqualTo(new Eligibility(RefundVerdict.NOT_COVERED, Evidence.NONE));
+    }
+    assertThat(decide(milk, GREENLEAF, Reason.CHANGE_OF_MIND).verdict()).isEqualTo(RefundVerdict.REFUSED);
+  }
 }

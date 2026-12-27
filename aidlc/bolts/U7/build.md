@@ -158,3 +158,9 @@ New tests: `payments/F17GiveUpReconcilesIT` (4: last attempt times out but the p
 `F17CommitBeforeCallIT` needed one more change after fix #3: a round now claims at most 4 refunds, and due refunds left by other tests in the shared database could fill them, so one `runOnce()` might not reach ORD-1002. It now runs rounds until that refund was sent (at most 10). Same assertions.
 
 After the review fixes: `./mvnw -B verify -Peval` → default tests `Tests run: 547, Failures: 0, Errors: 0, Skipped: 0`; eval `Tests run: 2, Failures: 0`; BUILD SUCCESS (9:44 min).
+
+## Fix after finish: eval case 26 (2026-12-27)
+
+`reports/eval-report.md` showed `26-payments-down-refund` failing: "1 refunds at the provider for greenleaf/ORD-9190026 (expected 0)". The product was right; the test setup was wrong. `EvalGateIT` runs before `EvalRunnerIT` and runs every case too. Each had its own PostgreSQL but both used the one shared payment mock (`Containers.paymentsUrl()`), which keeps refunds in memory. After the gate run's case 26 ended, its faults were reset and its outbox (its Spring context stays cached) paid ORD-9190026 at the shared mock; the real run then saw that refund. **AI tool wrong**: when it gave each eval class its own database (U7), it missed that the payment mock is shared state too.
+
+Change (tests only): `EvalSettings.register` takes the payments URL; `EvalRunnerIT` and `EvalGateIT` each start their own mock (`Containers.newPaymentsMock()`). Eval: 31/31 (100%), gate passed. `F06ConversationOrderIT` and `F07WebhookScopeIT` errored once in the same full run ("Failed to obtain JDBC Connection" after 446 s: the shared test PostgreSQL dropped its connections) and passed on a rerun; they do not use the eval code.
