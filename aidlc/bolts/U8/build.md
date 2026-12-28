@@ -303,3 +303,22 @@ The first `release` run (and `ci` on `dev_junayed`) failed in `test`. It was rep
 - Linux from a fresh clone with the fix: `F18RecoveryRunnerIT` 4/4. One `F17OutboxRealMockIT` error was a connect timeout to the mock through my nested-Docker routing (`host.docker.internal`); the same class passed in the first Linux run and on CI.
 - Windows: the whole suite; result below.
 - **Windows:** `.\mvnw.cmd -B test`: Tests run: 621, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS.
+
+## Fix after finish (2026-12-28): the deploy job could not assume the AWS role
+
+The second release run reached `deploy` and failed with "Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity".
+
+**Cause:** the repository uses GitHub's immutable OIDC subjects (`GET /repos/…/actions/oidc/customization/sub`: `use_immutable_subject: true`, `sub_claim_prefix: repo:junayed112@54529889/orderdesk-support-agent@1509633551`). The role trusted only `repo:junayed112/orderdesk-support-agent:…`.
+
+**Fix:** the new variable `github_repo_immutable` (default: the repository's immutable name). The trust condition lists both forms for `environment:production` and `ref:refs/heads/main`.
+
+**Verified:**
+- `terraform fmt` + `validate` clean;
+- `terraform plan` gives `aws_iam_role.deploy will be updated in-place`, the two immutable lines added, `Plan: 0 to add, 1 to change, 0 to destroy`;
+- `F22TerraformTextTest.theDeployTrustAcceptsTheImmutableSubjectForm` passes.
+
+The user runs `terraform apply`.
+
+**Also confirmed:** the `production` environment has custom branch policies (R1 is in place).
+
+**Where an AI tool was wrong:** the plan assumed GitHub's classic subject format and never checked the repository's OIDC settings.

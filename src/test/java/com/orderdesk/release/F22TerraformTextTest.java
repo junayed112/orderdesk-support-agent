@@ -129,4 +129,15 @@ class F22TerraformTextTest {
     String deployment = readme.substring(readme.indexOf("## Deployment"), readme.indexOf("## CI"));
     assertThat(deployment).contains("Deployment branches and tags").contains("Selected branches");
   }
+
+  /**
+   * The first release failed with "Not authorized to perform sts:AssumeRoleWithWebIdentity": the
+   * repository sends immutable OIDC subjects (owner@id/name@id), which the trust did not list.
+   */
+  @Test
+  void theDeployTrustAcceptsTheImmutableSubjectForm() {
+    assertThat(text(DIR + "iam.tf")).contains("repo:${var.github_repo_immutable}:environment:production")
+        .contains("repo:${var.github_repo}:environment:production");
+    assertThat(text(DIR + "variables.tf")).containsPattern("default\\s+=\\s+\"junayed112@\\d+/orderdesk-support-agent@\\d+\"");
+  }
 }
