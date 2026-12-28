@@ -37,6 +37,15 @@ curl -s https://52-66-19-163.sslip.io/webhook \
 - Use a higher `seq` than that phone's last message. A lower `seq` is out of order: it is answered but changes nothing.
 - Without the header, or with a wrong secret, the call is refused.
 
+**Ready-made demo scenarios** are in [demo/](demo/README.md): lookup, refund to approval, not delivered, cancelled, someone else's order, cross-brand, prompt injection, Bangla, duplicate, out of order and handover. Each run makes a new `event_id` and a larger `seq`, and no secret is stored in them.
+
+```powershell
+$env:WEBHOOK_SECRET = "<WEBHOOK_SECRET>"; . .\demo\demo.ps1; Show-Demo; Send-Demo01   # Windows PowerShell
+```
+```bash
+export WEBHOOK_SECRET='<WEBHOOK_SECRET>'; demo/demo.sh list; demo/demo.sh 01             # bash
+```
+
 **Production runs without a model key,** so every message goes through the rules and templates. Every refund therefore waits for a person (`forced_reason = MODEL_DOWN`), whatever the amount.
 
 **Checked live on 28 Dec 2026:**
@@ -228,6 +237,7 @@ The lesson that held throughout: tests written from the plan prove the planned c
 | `src/main/resources/db/migration/` | Flyway migrations V1–V11 |
 | `eval/cases/` | the 31 evaluation cases (YAML) |
 | `load/` | k6 load test and its verifier |
+| `demo/` | live demo requests to `/webhook` (PowerShell and bash), one per scenario |
 | `infra/terraform/`, `infra/compose/`, `infra/server/`, `docker/` | AWS, production compose, the host deploy script, the payments image |
 | `scripts/` | deploy, smoke, replay, refund check, secrets, kill-mid-refund, bcrypt hash |
 | `aidlc/` | plan (`feature.md`), progress (`state.md`), per-unit plan/tests/build/log |
