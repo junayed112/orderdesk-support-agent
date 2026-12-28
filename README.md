@@ -24,6 +24,19 @@ curl -s https://52-66-19-163.sslip.io/health
 | `/admin/...` | operator API; needs `Authorization: Bearer <ADMIN_TOKEN>` |
 | `/` | no page; answers `401` |
 
+**Send a message** (one line of `data/events.jsonl`; the secret is shared separately):
+
+```bash
+curl -s https://52-66-19-163.sslip.io/webhook \
+  -H "Content-Type: application/json" \
+  -H "X-Webhook-Secret: <WEBHOOK_SECRET>" \
+  -d '{"event_id":"r01","tenant":"aurora","from":"+8801711000001","seq":10,"sent_at":"2026-12-29T10:00:00+06:00","text":"Amar saree ta te ekta chhera ache, taka ferot chai. ORD-2001"}'
+```
+
+- Use a new `event_id` for each new message. Sending the same one again returns the stored reply and does nothing twice.
+- Use a higher `seq` than that phone's last message. A lower `seq` is out of order: it is answered but changes nothing.
+- Without the header, or with a wrong secret, the call is refused.
+
 **Production runs without a model key,** so every message goes through the rules and templates. Every refund therefore waits for a person (`forced_reason = MODEL_DOWN`), whatever the amount.
 
 **Checked live on 28 Dec 2026:**
