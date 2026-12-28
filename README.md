@@ -96,6 +96,15 @@ The full write-up is in `docs/architecture.md` (Part B). The unit plans are in `
 - [reports/fault-report.md](reports/fault-report.md): model timeout and garbage, payments down, slow database.
 - [reports/readme-run.md](reports/readme-run.md): the timed clean start of this README.
 
+## Documents
+
+- [docs/architecture.md](docs/architecture.md): growth to 200 brands and 1M messages a day, cost about USD 16,000/month, the two least-certain choices.
+- [docs/postmortem.md](docs/postmortem.md): 12 orders refunded twice on 18 Dec, BDT 16,510, two root causes and the fix.
+- [docs/code-review.md](docs/code-review.md): review of `data/pr/refund.py` (7 blockers, request changes).
+- [docs/team-plan.md](docs/team-plan.md): two junior engineers for two weeks.
+- [docs/client-message.md](docs/client-message.md): reply to the head of operations (248 words).
+- [docs/ai-usage.md](docs/ai-usage.md): AI tools used, what they were not allowed to do, every place they were wrong.
+
 ## Deployment
 
 AWS `ap-south-1`: one EC2 `t3.small` running Docker Compose, created by Terraform (`infra/terraform/`).
@@ -148,7 +157,11 @@ The eval gate has blocked a build only locally and in its own test (`EvalGateIT`
 
 ## AI tools and where they were wrong
 
-Built with **Claude Code** (Claude Opus), one unit at a time with the AI-DLC loop in `aidlc/`: plan → tests first → implement → independent code review → finish. Every place an AI tool was wrong is recorded in that unit's `aidlc/bolts/<unit>/log.md`. The main patterns:
+Built with **Claude Code** (Claude Opus), one unit at a time with the AI-DLC loop in `aidlc/`: plan → tests first → implement → independent code review → finish. Every place an AI tool was wrong is recorded in that unit's `aidlc/bolts/<unit>/log.md` and collected in [docs/ai-usage.md](docs/ai-usage.md).
+
+The AI was not allowed to push, read secrets, reach the server directly, or change cloud infrastructure and deployment settings. These are enforced by `.claude/settings.json`, the guard hook, the git hooks and CI. The developer ran `terraform apply`, stored the secrets in SSM and set the GitHub environment rules.
+
+The main patterns:
 
 - **Security gaps in AI-written code, caught by review, not by the tests written from the plan:**
   - a placeholder admin token that worked;
@@ -176,7 +189,7 @@ Built with **Claude Code** (Claude Opus), one unit at a time with the AI-DLC loo
   - invalid YAML in eval cases;
   - a k6 per-VU counter that faked "wrong winners".
 - **Wrong diagnoses:** test failures were blamed on Testcontainers vs Docker 29; the real cause was Docker Desktop exiting (U1).
-- **U8:** see `aidlc/bolts/U8/build.md`.
+- **U8:** see `aidlc/bolts/U8/build.md` and [docs/ai-usage.md](docs/ai-usage.md).
 
 The lesson that held throughout: tests written from the plan prove the planned cases. A separate review looking for unplanned paths found the serious bugs.
 
