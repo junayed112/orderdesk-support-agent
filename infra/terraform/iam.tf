@@ -83,6 +83,9 @@ data "aws_iam_policy_document" "github_assume" {
       values = [
         "repo:${var.github_repo}:environment:production",
         "repo:${var.github_repo}:ref:refs/heads/main",
+        # This repository sends immutable subjects (owner@id/name@id), which survive a rename.
+        "repo:${var.github_repo_immutable}:environment:production",
+        "repo:${var.github_repo_immutable}:ref:refs/heads/main",
       ]
     }
   }

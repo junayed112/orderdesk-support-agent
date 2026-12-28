@@ -53,3 +53,13 @@ variable "budget_limit_usd" {
   type        = number
   default     = 25
 }
+
+variable "github_repo_immutable" {
+  description = <<-EOT
+    The same repository as GitHub's immutable OIDC subject names it (owner@id/name@id). GitHub sends
+    this form when the repository uses immutable subjects; see
+    https://api.github.com/repos/<owner>/<name>/actions/oidc/customization/sub (sub_claim_prefix).
+  EOT
+  type        = string
+  default     = "junayed112@54529889/orderdesk-support-agent@1509633551"
+}

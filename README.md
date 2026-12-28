@@ -8,11 +8,30 @@ Safety beats features: the model never decides anything that moves money or reve
 
 ## Live URL
 
-**Not deployed yet.** After the first `terraform apply` and release (see [Deployment](#deployment)), the live URL is the Terraform output `url`: `https://<elastic-ip-with-dashes>.sslip.io` (AWS `ap-south-1`). It stays up for 7 days after submission. Check it with:
+**<https://52-66-19-163.sslip.io/health>**
+
+AWS `ap-south-1`, one EC2 `t3.small` with an Elastic IP, behind Caddy with a Let's Encrypt certificate. It stays up for 7 days after submission.
 
 ```bash
-curl -s https://<host>/health          # {"status":"ok","db":"connected",...}
+curl -s https://52-66-19-163.sslip.io/health
+# {"status":"ok","db":"connected","payments":"reachable","tenants":3,"faults":[]}
 ```
+
+| Path | What it is |
+|---|---|
+| `POST /webhook` | the channel endpoint; needs the `X-Webhook-Secret` header |
+| `/approvals` | the approval page for refunds that need a person (HTTP Basic, approvers from `APPROVERS_JSON`) |
+| `/admin/...` | operator API; needs `Authorization: Bearer <ADMIN_TOKEN>` |
+| `/` | no page; answers `401` |
+
+**Production runs without a model key,** so every message goes through the rules and templates. Every refund therefore waits for a person (`forced_reason = MODEL_DOWN`), whatever the amount.
+
+**Checked live on 28 Dec 2026:**
+- a damaged-item refund request for aurora `ORD-1009` (BDT 5,800) waited as `PENDING_APPROVAL`;
+- it was approved on `/approvals` and ended `SUCCEEDED`, with `attempts` 1;
+- the payment mock holds exactly one refund for that order.
+
+**The payment mock and the database are not public.** Reach them through the SSH tunnel ([Deployment](#deployment)), or open a shell with **EC2 → Connect → Session Manager**.
 
 ## Quick start
 
@@ -117,7 +136,15 @@ The same check works locally against `http://localhost:9000` (`ssh -L 9000:local
 - **`rollback.yml`** is run by hand with a tag.
 - **`guard.yml`** checks the `data/` checksums and runs a gitleaks secret scan on every push.
 
-Run links (filled in after the first pushes): a run blocked at the eval gate, a good release, and a rollback. All runs: <https://github.com/junayed112/orderdesk-support-agent/actions>.
+Run links:
+
+| Run | Result |
+|---|---|
+| **Blocked:** [release #52166874650](https://github.com/junayed112/orderdesk-support-agent/actions/runs/52166874650) | `test` failed (`F18RecoveryRunnerIT`: a test-isolation fault that showed only on the Linux runner), so eval, image, deploy, smoke and promote were all skipped. Nothing reached the server. |
+| **Good release:** [release #52176887589](https://github.com/junayed112/orderdesk-support-agent/actions/runs/52176887589) | test → eval → image → deploy → smoke → promote, all green; rollback skipped. Attempt 1 failed at `deploy` (the OIDC trust lacked GitHub's immutable subject; fixed in `iam.tf`); attempt 2 passed after the fix. |
+| **Rollback:** [rollback #52229766519](https://github.com/junayed112/orderdesk-support-agent/actions/runs/52229766519) | run by hand with tag `148c41dd…`: check → deploy → smoke, all green. |
+
+The eval gate has blocked a build only locally and in its own test (`EvalGateIT`), not yet in a GitHub run. All runs: <https://github.com/junayed112/orderdesk-support-agent/actions>.
 
 ## AI tools and where they were wrong
 

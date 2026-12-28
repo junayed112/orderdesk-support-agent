@@ -39,3 +39,6 @@ aidlc/qa/
 
 # Local code-review notes per unit (findings and fixes; summary also goes into aidlc/bolts/<unit>/log.md)
 aidlc/code-review/
+
+# Local notes for recording the demo video (commands and storyboard; never committed)
+recording-assistance/
